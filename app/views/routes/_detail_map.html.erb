@@ -33,6 +33,9 @@
               title="Interactive GPX map — gpx.studio viewer"
               loading="lazy"
               frameborder="0"
+              <% if gpx_studio_embed_allow %>
+                allow="<%= gpx_studio_embed_allow %>"
+              <% end %>
               style="outline: none;"></iframe>
     <% else %>
       <div class="route-detail__map-empty t-body-md c-secondary">

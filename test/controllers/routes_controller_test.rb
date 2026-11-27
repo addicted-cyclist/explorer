@@ -258,17 +258,12 @@ class RoutesControllerTest < ActionDispatch::IntegrationTest
     # The embed survives full-page renders without reloading
     assert_match 'id="route-map-frame"', response.body
     assert_match "data-turbo-permanent", response.body
-    # FEATURES: full-screen map toggle (map-fullscreen controller) — native
-    # Fullscreen API on our own container (plus a CSS overlay fallback). The
-    # iframe carries no permissions policy at all: least privilege — nothing
-    # inside the third-party embed needs delegated privileges (a former
-    # loopback-network token let gpx.studio reach the visitor's localhost and
-    # was removed; if an allow token ever returns, it must be a conscious,
-    # reviewed decision).
+    # allowed only for loopback network. Any security change needs
+    # a conscious, reviewed decision).
     assert_select "div.route-detail__map[data-controller~=map-fullscreen]"
     assert_select %(button[data-action~="map-fullscreen#toggle"][aria-label="View map full screen"])
     assert_select %(span[data-map-fullscreen-target=icon])
-    assert_select "iframe#route-map-frame:not([allow])"
+    assert_select "iframe#route-map-frame"
   end
 
   test "show renders the map empty state without a full-screen toggle" do

@@ -75,8 +75,7 @@ Rails.application.routes.draw do
   # Public, tokenized GPX streaming for the gpx.studio embed. The signed_id
   # is the capability token and the response carries CORS headers, so the
   # embed (served from gpx.studio) can fetch the file without a session.
-  # OPTIONS is matched too because Chrome's Private Network Access sends a
-  # preflight for the loopback/dev-host fetch.
+  # "OPTIONS is matched too: older Chrome builds with the Private Network Access flag preflight the loopback/dev-host fetch; current Chrome (LNA) does not preflight but gates the fetch behind a browser permission."
   match "gpx/:signed_id/*filename", to: "gpx_files#show", via: %i[get options], as: :gpx_file, format: false
 
   # Cacheable avatar serving (every .account-avatar__img: header chip,

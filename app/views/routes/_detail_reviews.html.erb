@@ -9,7 +9,7 @@
       <div class="reviews__title-row">
         <span class="material-symbols-outlined reviews__icon ms-22">reviews</span>
         <h2 class="reviews__title t-headline-sm c-primary">Reviews</h2>
-        <span class="reviews__count t-code-sm c-secondary"><%= pluralize(count.to_i, "report") %></span>
+        <span class="reviews__count t-code-sm c-secondary"><%= pluralize(count.to_i, "review") %></span>
       </div>
       <p class="reviews__sub t-body-sm c-secondary">
         Rider feedback, surface observations, water stops, and seasonal tips.
@@ -49,7 +49,6 @@
       <div class="reviews__overall">
         <span class="reviews__overall-value t-headline-lg c-primary"><%= format_rating(avg_overall) %></span>
         <span class="reviews__overall-stars"><%= rating_stars(avg_overall.to_f) %></span>
-        <span class="reviews__overall-count t-body-sm c-secondary"><%= pluralize(count.to_i, "review") %></span>
       </div>
       <div class="reviews__breakdown">
         <% { "Scenery" => avg_scenery, "Traffic" => avg_traffic, "Surface" => avg_surface }.each do |label, value| %>

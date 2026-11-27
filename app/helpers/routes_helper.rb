@@ -160,4 +160,8 @@ module RoutesHelper
   def route_card_body_cache_key(route)
     [ route, "route-card-body" ]
   end
+
+  def gpx_studio_embed_allow
+    "loopback-network https://gpx.studio" if Rails.env.local?
+  end
 end
