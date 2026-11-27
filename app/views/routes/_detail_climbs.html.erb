@@ -1,0 +1,54 @@
+<%# technote.CLIMBS-RATING.md §3.1/§3.3/§3.4 — the Climbs section: one card
+    per detected climb (ordered by start position along the route, which the
+    association scope guarantees), horizontally navigable when the cards
+    overflow (climb-carousel controller; mobile swiping is the native touch
+    scroll of the snap track). %>
+<section class="climbs" id="route-detail-climbs"
+         <% if @route_climbs.size > 1 %> data-controller="climb-carousel"<% end %>
+         aria-label="Climbs">
+  <header class="climbs__head">
+    <div class="climbs__heading">
+      <div class="climbs__title-row">
+        <span class="material-symbols-outlined climbs__icon ms-22">mountain_flag</span>
+        <h2 class="climbs__title t-headline-sm c-primary">Climbs</h2>
+        <span class="climbs__count t-code-sm c-secondary"><%= pluralize(@route_climbs.size, "climb") %></span>
+      </div>
+      <p class="climbs__sub t-body-sm c-secondary">
+        Categorized ascents with gradient breakdowns, peak elevations, and road surfaces.
+      </p>
+    </div>
+    <div class="climbs__controls">
+      <%# Gradient legend (technote §3.3 colour coding) %>
+      <div class="climbs__legend t-code-sm c-secondary" aria-hidden="true">
+        <span class="climbs__legend-item"><span class="climbs__dot climbs__dot--steep"></span>Steep (&gt;10%)</span>
+        <span class="climbs__legend-item"><span class="climbs__dot climbs__dot--moderate"></span>Moderate (5&ndash;10%)</span>
+        <span class="climbs__legend-item"><span class="climbs__dot climbs__dot--gentle"></span>Gentle (&lt;5%)</span>
+      </div>
+      <% if @route_climbs.size > 1 %>
+        <div class="climbs__nav">
+          <span class="climbs__counter t-code-sm c-secondary"
+                data-climb-carousel-target="counter">1&ndash;<%= @route_climbs.size %> of <%= @route_climbs.size %></span>
+          <button type="button" class="climbs__nav-btn" data-climb-carousel-target="prev"
+                  data-action="climb-carousel#prev" aria-label="Previous climb">
+            <span class="material-symbols-outlined ms-18">chevron_left</span>
+          </button>
+          <button type="button" class="climbs__nav-btn" data-climb-carousel-target="next"
+                  data-action="climb-carousel#next" aria-label="Next climb">
+            <span class="material-symbols-outlined ms-18">chevron_right</span>
+          </button>
+        </div>
+      <% end %>
+    </div>
+  </header>
+
+  <% if @route_climbs.any? %>
+    <div class="climbs__track" data-climb-carousel-target="track">
+      <%= render partial: "climb_card", collection: @route_climbs, as: :climb %>
+    </div>
+  <% else %>
+    <div class="climbs__empty t-body-md c-secondary">
+      <span class="material-symbols-outlined ms-18">terrain</span>
+      <span>No significant climbs were detected along this route.</span>
+    </div>
+  <% end %>
+</section>

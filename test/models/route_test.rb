@@ -323,6 +323,100 @@ class RouteTest < ActiveSupport::TestCase
     assert_not_includes scope, away
   end
 
+  # ---- climbs & reviews (technote.CLIMBS-RATING.md) -------------------------
+
+  test "parse_gpx! derives and stores the detected climbs" do
+    # 400 m flat, 2 km at 8% (+160 m), 400 m flat: one modest climb. Points
+    # step 10 m of ground distance northward (Δlat = 10 / 111,320).
+    points = []
+    ele = 100.0
+    280.times do |i|
+      ele += 0.8 if i.between?(40, 239)
+      points << [ 8.5, (47.0 + i * 10 / 111_320.0).round(6), ele.round(2) ]
+    end
+    route = @user.routes.create!(source: "upload", title: "Climbed")
+    route.gpx_file.attach(io: StringIO.new(gpx_from_points(points)),
+                          filename: "climb.gpx", content_type: "application/gpx+xml")
+    route.parse_gpx!
+
+    assert_equal 1, route.route_climbs.count
+    climb = route.route_climbs.first
+    assert_equal "Climb 1", climb.name
+    assert_equal "CAT 4", climb.category # 160 m × 1.3 factor = 208 < 300
+    assert_in_delta 2000.0, climb.length * 1000, 120.0
+    assert_in_delta 160.0, climb.elevation_gain, 10.0
+    assert_in_delta 8.0, climb.average_gradient, 0.5
+    assert_operator climb.maximum_gradient, :>=, climb.average_gradient
+    # The card chart ships equal-length segments with categories.
+    assert_not_empty climb.segments
+    assert climb.segments.all? { |segment| segment["category"].present? }
+    # No surface source in GPX: nil stored, "Unknown" rendered.
+    assert_nil climb.paved_percentage
+  end
+
+  test "replace_climbs_from clears stale climbs when the track has none" do
+    route = @user.routes.create!(source: "upload", title: "Stale")
+    route.route_climbs.create!(name: "Climb 1", category: "CAT 3", start_distance: 1,
+                               end_distance: 2, length: 1, start_elevation: 100,
+                               peak_elevation: 200, elevation_gain: 100,
+                               average_gradient: 10, maximum_gradient: 12)
+
+    route.replace_climbs_from([ [ 8.0, 47.0, 100.0 ], [ 8.001, 47.0, 100.0 ] ])
+
+    assert_empty route.route_climbs.reload
+  end
+
+  test "deep copy carries the detected climbs as its own rows" do
+    route = @user.routes.create!(source: "upload", title: "Original")
+    route.route_climbs.create!(name: "Climb 1", category: "CAT 2", start_distance: 3.2,
+                               end_distance: 9.4, length: 6.2, start_elevation: 1200,
+                               peak_elevation: 1815, elevation_gain: 615,
+                               average_gradient: 9.9, maximum_gradient: 12.4)
+
+    copy = route.deep_copy_for(@user)
+    copy.save!
+
+    assert_equal 1, copy.route_climbs.count
+    copied = copy.route_climbs.first
+    assert_equal "CAT 2", copied.category
+    assert_in_delta 615, copied.elevation_gain, 0.01
+    assert_not_equal route.route_climbs.first.id, copied.id
+  end
+
+  test "rating_summary aggregates in one round trip" do
+    route = @user.routes.create!(source: "upload", title: "Rated")
+    assert_equal [ 0, nil, nil, nil, nil ], route.rating_summary
+
+    other = User.create!(valid_user_attributes(email: "other@example.com"))
+    route.route_reviews.create!(user: other, scenery_rating: 5, traffic_rating: 3, surface_rating: 4)
+    another = User.create!(valid_user_attributes(email: "another@example.com"))
+    route.route_reviews.create!(user: another, scenery_rating: 3, traffic_rating: 3, surface_rating: 4)
+
+    count, overall, scenery, traffic, surface = route.rating_summary
+    assert_equal 2, count
+    # Overalls: (5+3+4)/3 = 4.0 and (3+3+4)/3 = 10/3; mean = 11/3.
+    assert_in_delta 11.0 / 3, overall, 0.001
+    assert_in_delta 4.0, scenery, 0.001
+    assert_in_delta 3.0, traffic, 0.001
+    assert_in_delta 4.0, surface, 0.001
+  end
+
+  test "destroying a route destroys its climbs and reviews" do
+    route = @user.routes.create!(source: "upload", title: "Doomed")
+    other = User.create!(valid_user_attributes(email: "other@example.com"))
+    route.route_climbs.create!(name: "Climb 1", category: "CAT 3", start_distance: 1,
+                               end_distance: 2, length: 1, start_elevation: 100,
+                               peak_elevation: 200, elevation_gain: 100,
+                               average_gradient: 10, maximum_gradient: 12)
+    route.route_reviews.create!(user: other, scenery_rating: 4, traffic_rating: 4, surface_rating: 4)
+
+    assert_difference -> { RouteClimb.count }, -1 do
+      assert_difference -> { RouteReview.count }, -1 do
+        route.destroy
+      end
+    end
+  end
+
   private
 
   # Minimal GPX document whose single track carries the given elevations,
@@ -332,6 +426,31 @@ class RouteTest < ActiveSupport::TestCase
       stamp = format("%02d", i)
       <<~POINT.squish
         <trkpt lat="47.37#{stamp}" lon="8.54#{stamp}">
+          <ele>#{ele}</ele>
+          <time>2026-09-09T08:#{stamp}:00Z</time>
+        </trkpt>
+      POINT
+    end.join
+
+    <<~GPX
+      <?xml version="1.0" encoding="UTF-8"?>
+      <gpx version="1.1" creator="explorer-test-suite" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk>
+          <trkseg>
+            #{trackpoints}
+          </trkseg>
+        </trk>
+      </gpx>
+    GPX
+  end
+
+  # Minimal GPX document from explicit [lon, lat, ele] points — the shape
+  # Map::TrackExtractor hands every consumer (climbs included).
+  def gpx_from_points(points)
+    trackpoints = points.each_with_index.map do |(lon, lat, ele), i|
+      stamp = format("%02d", i % 60)
+      <<~POINT.squish
+        <trkpt lat="#{lat}" lon="#{lon}">
           <ele>#{ele}</ele>
           <time>2026-09-09T08:#{stamp}:00Z</time>
         </trkpt>

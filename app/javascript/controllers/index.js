@@ -102,3 +102,13 @@ application.register("library-thumbs", LibraryThumbsController);
 // elevation cap, duration cards — dispatched as semantic filters to my-map.
 import FindRoutesController from "./find_routes_controller";
 application.register("find-routes", FindRoutesController);
+
+// Rate Route modal (technote.CLIMBS-RATING.md §2): three detailed star
+// groups with a live overall rating calculated from them (one decimal).
+import StarRatingController from "./star_rating_controller";
+application.register("star-rating", StarRatingController);
+
+// Climbs section carousel (technote.CLIMBS-RATING.md §3.4): scroll-snap
+// track, prev/next buttons and the visible-range counter.
+import ClimbCarouselController from "./climb_carousel_controller";
+application.register("climb-carousel", ClimbCarouselController);

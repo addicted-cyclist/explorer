@@ -79,9 +79,26 @@
           <p class="route-detail__description t-body-md c-secondary"><%= @route.description %></p>
         <% end %>
       <% end %>
+      <%# technote.CLIMBS-RATING.md §4.2 — aggregate rating chip under the
+          title (only once a review exists; refreshed by the save stream). %>
+      <%= render "rating_chip" %>
     </div>
 
     <div class="route-detail__actions">
+      <%# technote.CLIMBS-RATING.md §2.1 — the header's Rate route button
+          opens the review modal (guests bounce to sign-in, same contract
+          as the public share's Join). %>
+      <% if user_signed_in? %>
+        <button type="button" class="btn btn--secondary route-detail__btn" data-modal-open="rate-route-modal">
+          <span class="material-symbols-outlined ms-18 route-detail__rate-star">star</span>
+          <span>Rate Route</span>
+        </button>
+      <% else %>
+        <%= link_to new_user_session_path, class: "btn btn--secondary route-detail__btn" do %>
+          <span class="material-symbols-outlined ms-18 route-detail__rate-star">star</span>
+          <span>Rate Route</span>
+        <% end %>
+      <% end %>
       <% if @is_owner %>
         <%= form_with model: @route, class: "route-detail__tier-form", data: { controller: "auto-submit" } do |f| %>
           <%= hidden_field_tag :from_detail, "1" %>
@@ -108,4 +125,16 @@
   <%= render "detail_stats" %>
 
   <%= render "detail_map" %>
+
+  <%# technote.CLIMBS-RATING.md §3/§4 — the two v0.16 sections under the
+      map: detected climbs first, then reviews (design order). %>
+  <%= render "detail_climbs" %>
+  <%= render "detail_reviews" %>
 </div>
+
+<%# The review modal renders once per page at the document root, like the
+    library's upload/edit modals. Guests never get it — their Rate /
+    Write-a-Review buttons are sign-in links. %>
+<% if user_signed_in? %>
+  <%= render "rate_modal" %>
+<% end %>

@@ -58,6 +58,18 @@ class RoutesController < ApplicationController
       if @is_owner
         CalendarEntry.tracked_by_route(@route, current_user)
       end
+    # technote.CLIMBS-RATING.md — climbs were detected at GPX-parse time
+    # and live in their own table; the page only reads (ordered by start
+    # position along the route).
+    @route_climbs = @route.route_climbs
+    # Reviews: first page of the list (newest first) + the aggregates for
+    # the header chip and the section summary, both one SQL round trip.
+    @reviews = @route.route_reviews
+                     .includes(user: { avatar_attachment: :blob })
+                     .order(created_at: :desc)
+                     .limit(RouteReviewsController::PER_PAGE + 1)
+    @rating_summary = @route.rating_summary
+    @user_review = @route.route_reviews.find_by(user: current_user) if user_signed_in?
   end
 
   def edit

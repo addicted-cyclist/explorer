@@ -189,6 +189,9 @@ module Planner
           end
         }
         route.map_geometry = Map::TrackGeometry.build(points)
+        # technote.CLIMBS-RATING.md §3.5: a save rewrites the track, so the
+        # detected climbs are recalculated from the same points.
+        route.replace_climbs_from(points)
 
         # Replace the collections wholesale: the editor state is the full
         # truth of this save (§6.1), and ids inside it are client-local.

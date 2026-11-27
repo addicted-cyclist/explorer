@@ -1,0 +1,16 @@
+<%# technote.CLIMBS-RATING.md §4.4 — "Load more": append the next page of
+    review cards to the list, then re-render the more-row (gone when the
+    pages are exhausted; the link otherwise points at the following page).
+    The controller fetched PER_PAGE + 1 rows — the extra one only answers
+    "is there a next page?". %>
+<% page = [ params[:page].to_i, 1 ].max %>
+<% page_reviews = @reviews.first(RouteReviewsController::PER_PAGE) %>
+<% page_reviews.each do |review| %>
+  <%= turbo_stream.append "route-review-list", partial: "routes/review_card", locals: { review: review } %>
+<% end %>
+<%= turbo_stream.update "route-review-more" do %>
+  <% if @reviews.size > RouteReviewsController::PER_PAGE %>
+    <%= link_to "Load more reviews", route_route_reviews_path(@route, page: page + 1),
+                class: "btn btn--secondary", data: { turbo_stream: true } %>
+  <% end %>
+<% end %>

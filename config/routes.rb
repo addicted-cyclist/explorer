@@ -35,6 +35,11 @@ Rails.application.routes.draw do
       # route thumb and POSTs the PNG here (owner-only, idempotent).
       post :static_map
     end
+
+    # technote.CLIMBS-RATING.md — reviews: create/update upsert one review
+    # per user per route (the modal's Submit), index serves the "Load more"
+    # pagination of the Reviews section as a Turbo Stream append.
+    resources :route_reviews, only: %i[index create update], controller: :route_reviews
   end
 
   # My Map (technote.MYMAP-FEATURE.md) — the MapLibre page and its data

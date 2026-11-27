@@ -1,0 +1,100 @@
+<%# technote.CLIMBS-RATING.md §3.3 — one climb card: category badge, start
+    distance, key statistics and the equal-length gradient-segment chart.
+    The chart geometry is derived here from the stored profile_data
+    segments (320x85 viewBox like the v0.16 reference); segment colours come
+    from the stored per-segment category. %>
+<% segments = climb.segments %>
+<article class="climb-card">
+  <div class="climb-card__top">
+    <span class="climb-card__badge"><%= climb.category %></span>
+    <span class="climb-card__start t-code-sm c-secondary">Starts km <%= format_km(climb.start_distance) %></span>
+  </div>
+
+  <div class="climb-card__title-row">
+    <h3 class="climb-card__name t-title-md c-primary"><%= climb.name %></h3>
+    <span class="climb-card__peak t-code-sm c-secondary"><%= format_meters(climb.peak_elevation) %>&nbsp;m</span>
+  </div>
+
+  <div class="climb-card__stats">
+    <div class="climb-card__stat">
+      <span class="climb-card__stat-label t-label-sm c-tertiary">Length</span>
+      <span class="climb-card__stat-value c-primary"><%= format_km(climb.length) %><span class="climb-card__stat-unit">km</span></span>
+    </div>
+    <div class="climb-card__stat">
+      <span class="climb-card__stat-label t-label-sm c-tertiary">Avg Grade</span>
+      <span class="climb-card__stat-value c-primary"><%= format_gradient(climb.average_gradient) %></span>
+    </div>
+    <div class="climb-card__stat">
+      <span class="climb-card__stat-label t-label-sm c-tertiary">Elev. Gain</span>
+      <span class="climb-card__stat-value climb-card__stat-value--accent"><%= format_elevation(climb.elevation_gain) %><span class="climb-card__stat-unit">m</span></span>
+    </div>
+    <div class="climb-card__stat">
+      <span class="climb-card__stat-label t-label-sm c-tertiary">Max Grade</span>
+      <span class="climb-card__stat-value climb-card__stat-value--accent"><%= format_gradient(climb.maximum_gradient) %></span>
+    </div>
+  </div>
+
+  <% if segments.any? %>
+    <%# Chart geometry: elevations scale to a fixed 320x85 box, one
+        equal-length trapezoid per stored segment. %>
+    <% min_ele = [ climb.start_elevation, segments.map { |s| s["start_elevation_m"] }.min ].min %>
+    <% max_ele = segments.map { |s| s["end_elevation_m"] }.max %>
+    <% span = [ max_ele - min_ele, 1.0 ].max %>
+    <% seg_w = 320.0 / segments.size %>
+    <% base_y = 70.0 %>
+    <% top_y = 10.0 %>
+    <% y_for = ->(ele) { (base_y - (ele - min_ele) / span * (base_y - top_y)).round(1) } %>
+    <div class="climb-card__chart-wrap">
+      <div class="climb-card__bounds t-code-sm c-secondary">
+        <span><%= format_meters(climb.start_elevation) %>&nbsp;m</span>
+        <span class="c-primary"><%= format_meters(climb.peak_elevation) %>&nbsp;m</span>
+      </div>
+      <div class="climb-card__chart">
+        <svg class="climb-card__chart-svg" viewBox="0 0 320 85" preserveAspectRatio="none" aria-hidden="true">
+          <% segments.each_with_index do |segment, index| %>
+            <% x1 = index * seg_w %>
+            <% x2 = (index + 1) * seg_w %>
+            <polygon class="climb-card__seg climb-card__seg--<%= segment["category"] %>"
+                     points="<%= [ "#{x1},#{base_y}", "#{x1},#{y_for.call(segment["start_elevation_m"])}",
+                                  "#{x2},#{y_for.call(segment["end_elevation_m"])}", "#{x2},#{base_y}" ].join(" ") %>"></polygon>
+          <% end %>
+          <%# The profile line across the segment boundaries (each segment's
+              start equals the previous one's end) %>
+          <% line_points = [ "0,#{y_for.call(segments.first["start_elevation_m"])}" ] +
+                           segments.each_with_index.map do |segment, index|
+                             "#{(index + 1) * seg_w},#{y_for.call(segment["end_elevation_m"])}"
+                           end %>
+          <polyline class="climb-card__profile" points="<%= line_points.join(" ") %>"></polyline>
+          <%# Summit pennant at the climb's highest point (the refined end) %>
+          <% summit_x = segments.size * seg_w %>
+          <% summit_y = y_for.call(max_ele) %>
+          <line class="climb-card__flag-pole" x1="<%= summit_x %>" y1="<%= summit_y %>" x2="<%= summit_x %>" y2="<%= summit_y - 9 %>"></line>
+          <polygon class="climb-card__flag" points="<%= summit_x %>,<%= summit_y - 9 %> <%= summit_x + 8 %>,<%= summit_y - 6.5 %> <%= summit_x %>,<%= summit_y - 4 %>"></polygon>
+          <% segments.each_with_index do |segment, index| %>
+            <text class="climb-card__seg-label climb-card__seg-label--<%= segment["category"] %>"
+                  x="<%= (index + 0.5) * seg_w %>" y="<%= base_y - 5 %>"
+                  text-anchor="middle"><%= segment["gradient"].round %></text>
+          <% end %>
+        </svg>
+      </div>
+      <div class="climb-card__ramp t-code-sm c-tertiary">
+        <span class="climb-card__ramp-line"></span>
+        <span class="climb-card__ramp-label c-secondary"><%= format_km(climb.length) %> km Ramp Span</span>
+        <span class="climb-card__ramp-line"></span>
+      </div>
+    </div>
+  <% end %>
+
+  <footer class="climb-card__foot t-body-sm">
+    <%# §3.2 step 5: surface share only when a source provided it — the
+        detector currently has none, so cards say Unknown. %>
+    <span class="c-secondary">
+      <% if climb.paved_percentage.present? %>
+        <%= number_with_precision(climb.paved_percentage, precision: 0) %>% paved
+      <% else %>
+        Surface: Unknown
+      <% end %>
+    </span>
+    <span class="climb-card__foot-max t-code-sm c-secondary">Max <%= format_gradient(climb.maximum_gradient) %></span>
+  </footer>
+</article>

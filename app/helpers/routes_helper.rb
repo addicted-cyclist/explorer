@@ -67,6 +67,58 @@ module RoutesHelper
     Route::TIERS.each_with_index.map { |tier, index| [ "Tier #{index + 1} - #{tier}", tier ] }
   end
 
+  # ---- Climbs & reviews (technote.CLIMBS-RATING.md) -------------------------
+
+  # 11.2 -> "11.2"; nil -> an em dash (climb lengths, ramp spans)
+  def format_km(km)
+    return "&mdash;".html_safe if km.blank?
+
+    number_with_precision(km, precision: 1, delimiter: ",")
+  end
+
+  # 7.8 -> "7.8%"; nil -> an em dash (gradients)
+  def format_gradient(pct)
+    return "&mdash;".html_safe if pct.blank?
+
+    "#{number_with_precision(pct, precision: 1)}%"
+  end
+
+  # 875.0 -> "875"; 1240 -> "1,240" (chart boundary elevations)
+  def format_meters(m)
+    return "&mdash;".html_safe if m.blank?
+
+    number_with_delimiter(m.round)
+  end
+
+  # A one-decimal aggregate (4.9333 -> "4.9"); nil -> an em dash
+  def format_rating(value)
+    return "&mdash;".html_safe if value.blank?
+
+    number_with_precision(value, precision: 1)
+  end
+
+  # Sep 14, 2025 (review submission dates)
+  def format_review_date(review)
+    review.created_at.strftime("%b %-d, %Y")
+  end
+
+  # Five material-symbol stars whose fill tracks +value+ (0..5): full,
+  # half and empty renders. The caller sizes/colors via the wrapper class.
+  def rating_stars(value, icon_size: 16)
+    stars = (1..5).map do |index|
+      fill = if value >= index
+               1
+      elsif value >= index - 0.5
+               0.5
+      else
+               0
+      end
+      tag.span("star", class: "material-symbols-outlined",
+                       style: "font-variation-settings: 'FILL' #{fill}; font-size: #{icon_size}px")
+    end
+    safe_join(stars)
+  end
+
   # Start times offered by the calendar picker (half hours intervals)
   def calendar_start_time_options
     (0..23).flat_map { |hour| [ sprintf("%02d:00", hour), sprintf("%02d:30", hour) ] }

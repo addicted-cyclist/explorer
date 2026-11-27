@@ -1,0 +1,29 @@
+<%# technote.CLIMBS-RATING.md §2/§4.2 — the header rating chip under the
+    route title: overall + review count, then the three detailed averages.
+    Rendered only once a review exists (id lets the save stream refresh it). %>
+<% count, avg_overall, avg_scenery, avg_traffic, avg_surface = @rating_summary %>
+<% if count.to_i.positive? %>
+  <div class="route-detail__rating" id="route-detail-rating">
+    <span class="route-detail__rating-score">
+      <span class="material-symbols-outlined route-detail__rating-star ms-16">star</span>
+      <strong class="t-headline-sm c-primary"><%= format_rating(avg_overall) %></strong>
+      <span class="t-body-sm c-secondary">(<%= pluralize(count.to_i, "rating") %>)</span>
+    </span>
+    <span class="route-detail__rating-break t-body-sm c-secondary">
+      <span class="route-detail__rating-break-item">
+        <span class="material-symbols-outlined route-detail__rating-icon--scenery ms-15">landscape</span>
+        Scenery <strong class="c-primary"><%= format_rating(avg_scenery) %></strong>
+      </span>
+      <span class="route-detail__rating-sep">&bull;</span>
+      <span class="route-detail__rating-break-item">
+        <span class="material-symbols-outlined route-detail__rating-icon--traffic ms-15">traffic</span>
+        Traffic <strong class="c-primary"><%= format_rating(avg_traffic) %></strong>
+      </span>
+      <span class="route-detail__rating-sep">&bull;</span>
+      <span class="route-detail__rating-break-item">
+        <span class="material-symbols-outlined route-detail__rating-icon--surface ms-15">tune</span>
+        Surface <strong class="c-primary"><%= format_rating(avg_surface) %></strong>
+      </span>
+    </span>
+  </div>
+<% end %>

@@ -15,6 +15,11 @@ class Route < ApplicationRecord
   # POIs stay two SEPARATE collections, each destroyed with the route.
   has_many :routing_waypoints, -> { order(:position) }, dependent: :destroy, inverse_of: :route
   has_many :pois, class_name: "RoutePoi", dependent: :destroy, inverse_of: :route
+  # technote.CLIMBS-RATING.md: detected climbs (backend-computed, rewritten
+  # whenever the GPX track changes) and rider reviews (one per user per
+  # route). Both die with the route.
+  has_many :route_climbs, -> { order(:start_distance) }, dependent: :destroy, inverse_of: :route
+  has_many :route_reviews, dependent: :destroy
 
   # Difficulty label shown as the primary badge on library cards
   TIERS = %w[Easy Moderate Hard Alpine].freeze
@@ -230,6 +235,12 @@ class Route < ApplicationRecord
       end
 
       copy_planner_collections(copy)
+      # The copy's GPX bytes are identical, so its detected climbs are too:
+      # plain attribute row copies keep the copy fully rendered without
+      # re-running detection over the blob (technote.CLIMBS-RATING.md).
+      route_climbs.each do |climb|
+        copy.route_climbs.build(climb.attributes.except("id", "route_id", "created_at", "updated_at"))
+      end
     end
   end
 
@@ -295,9 +306,44 @@ class Route < ApplicationRecord
       # and nothing ever reads map_geometry back into them.
       self.map_geometry = Map::TrackGeometry.build(points)
 
+      # technote.CLIMBS-RATING.md §3.5: climbs are detected when the track
+      # enters/changes — never on page requests. points are already in hand.
+      replace_climbs_from(points)
+
       self.title ||= gpx.name.presence || self.title.presence || gpx_file.filename&.base.presence || "Untitled Route"
       save!
     end
+  end
+
+  # ---- Climbs & reviews (technote.CLIMBS-RATING.md) ------------------------
+
+  # Re-run climb detection over +points+ ([lon, lat, ele] triplets) and
+  # replace this route's climb rows wholesale. Called from parse_gpx!
+  # (uploads/imports) and the Route Planner's saver — in both, the caller
+  # saves the route right after, which persists the built rows; that also
+  # keeps a brand-new (unsaved) route working. A track without usable
+  # elevations clears the rows — no stale climbs may outlive their source.
+  def replace_climbs_from(points)
+    climbs = Climbs::Detector.detect(points)
+    route_climbs.destroy_all if persisted?
+    climbs.each { |attributes| route_climbs.build(attributes) }
+  rescue Climbs::Detector::Error => e
+    # Detection must never fail an upload: log and leave the previous
+    # rows (or none) in place — identical degradation to a failed map parse.
+    Rails.logger.warn("Climb detection failed for route #{id}: #{e.class}: #{e.message}")
+  end
+
+  # Aggregate rating summary in one SQL round trip: [count, avg_overall,
+  # avg_scenery, avg_traffic, avg_surface] — the detail page's header chip
+  # and the reviews summary. Averages are nil with no reviews.
+  def rating_summary
+    route_reviews.pick(
+      Arel.sql("COUNT(*)"),
+      Arel.sql("AVG((scenery_rating + traffic_rating + surface_rating) / 3.0)"),
+      Arel.sql("AVG(scenery_rating)"),
+      Arel.sql("AVG(traffic_rating)"),
+      Arel.sql("AVG(surface_rating)")
+    )
   end
 
   # All usable trackpoints as [lon, lat, ele] triplets read fresh from the
