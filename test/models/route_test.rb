@@ -477,7 +477,7 @@ class RouteTest < ActiveSupport::TestCase
     copy.detach_from_review_group_unless_similar(reference.map { |lon, lat| [ lon + 0.0001, lat ] })
     assert copy.reload.route_group_id.present?
     # ...a reroute kilometres away leaves it...
-    copy.detach_from_review_group_unless_similar([[ 9.5, 48.5 ], [ 9.6, 48.6 ]])
+    copy.detach_from_review_group_unless_similar([ [ 9.5, 48.5 ], [ 9.6, 48.6 ] ])
     assert_nil copy.reload.route_group_id
     # ...detaching twice is a no-op...
     copy.detach_from_review_group_unless_similar(reference)
@@ -489,7 +489,7 @@ class RouteTest < ActiveSupport::TestCase
     # A group without a stored reference can never be judged — fail open.
     orphan = @user.routes.create!(source: "upload", title: "Orphan member",
                                   route_group: RouteGroup.create!(reference_geometry: nil))
-    orphan.detach_from_review_group_unless_similar([[ 9.5, 48.5 ], [ 9.6, 48.6 ]])
+    orphan.detach_from_review_group_unless_similar([ [ 9.5, 48.5 ], [ 9.6, 48.6 ] ])
     assert orphan.reload.route_group_id.present?
   end
 

@@ -238,7 +238,7 @@ class RouteReviewsControllerTest < ActionDispatch::IntegrationTest
                                  review_text: "Quiet climb, bring water.")
     copy = @route.deep_copy_for(@user)
     copy.save!
-    copy.detach_from_review_group_unless_similar([[ 9.5, 48.5 ], [ 9.6, 48.6 ]])
+    copy.detach_from_review_group_unless_similar([ [ 9.5, 48.5 ], [ 9.6, 48.6 ] ])
     assert_nil copy.reload.route_group_id
 
     get route_path(copy)

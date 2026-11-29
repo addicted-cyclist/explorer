@@ -98,7 +98,7 @@ class Map::TrackSimilarityTest < ActiveSupport::TestCase
 
   test "lines too short to measure return nil" do
     assert_nil Map::TrackSimilarity.similarity([], north_line(100))
-    assert_nil Map::TrackSimilarity.similarity([[ 8.0, 47.0 ]], north_line(100))
+    assert_nil Map::TrackSimilarity.similarity([ [ 8.0, 47.0 ] ], north_line(100))
     assert_nil Map::TrackSimilarity.similarity(nil, nil)
   end
 end
