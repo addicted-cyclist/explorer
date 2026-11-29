@@ -157,4 +157,33 @@ class Planner::RouteSaverTest < ActiveSupport::TestCase
 
     assert_nil route.pois.first.external_url
   end
+
+  # ---- review families (Map::TrackSimilarity membership re-check) ------------
+
+  test "saving a family member with a rerouted track detaches it from the review family" do
+    route = Planner::RouteSaver.call(user: @user, route: nil, state: valid_state)
+    copy = route.deep_copy_for(@user)
+    copy.save!
+    group_id = route.reload.route_group_id
+    assert_not_nil group_id
+
+    # The same shape shifted ~22 m south stays within the tolerance: the
+    # route keeps its family (and its shared reviews).
+    similar_state = valid_state(
+      "waypoints" => [ { "lat" => 49.4098, "lon" => 8.7100 }, { "lat" => 49.4198, "lon" => 8.7200 } ],
+      "segments" => [ { "points" => [ [ 8.7100, 49.4098, 110.0 ], [ 8.7200, 49.4198, 130.0 ] ], "time_s" => 600 } ]
+    )
+    Planner::RouteSaver.call(user: @user, route: route, state: similar_state)
+    assert_equal group_id, route.reload.route_group_id
+
+    # A reroute ~1.1 km north is a different ride: the route detaches while
+    # the copy keeps the family (and its founding reference) on its own.
+    diverged_state = valid_state(
+      "waypoints" => [ { "lat" => 49.4200, "lon" => 8.7100 }, { "lat" => 49.4300, "lon" => 8.7200 } ],
+      "segments" => [ { "points" => [ [ 8.7100, 49.4200, 110.0 ], [ 8.7200, 49.4300, 130.0 ] ], "time_s" => 600 } ]
+    )
+    Planner::RouteSaver.call(user: @user, route: route, state: diverged_state)
+    assert_nil route.reload.route_group_id
+    assert_equal group_id, copy.reload.route_group_id
+  end
 end

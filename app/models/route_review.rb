@@ -1,7 +1,9 @@
 # technote.CLIMBS-RATING.md §2/§5 — a rider's review of a route: three
 # required 1–5 detailed ratings (scenery / traffic / surface), optional
 # written feedback and the bike used. One review per user per route — a
-# resubmit edits the existing row (the DB unique index backs this up).
+# resubmit edits the existing row (the DB unique index backs this up); at
+# the app level the scope is the route's review family, so submitting from
+# any saved copy edits the rider's one review of that ride.
 # overall_rating is always derived (mean of the three details), never
 # accepted from user input.
 class RouteReview < ApplicationRecord

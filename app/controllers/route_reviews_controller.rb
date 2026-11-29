@@ -9,7 +9,10 @@ class RouteReviewsController < ApplicationController
   # gates apply, so a guest opening the share's Rate button is bounced to
   # sign-in exactly like the public calendar's Join. One review per user
   # per route: create and update both upsert the caller's own row (the
-  # unique DB index is the last line of defence).
+  # unique DB index is the last line of defence). Reviews are family-wide:
+  # every endpoint resolves the route's review family
+  # (Route#review_family_route_ids), so a saved copy shows — and upserts —
+  # the original's reviews while the tracks stay similar.
   PER_PAGE = 10
 
   skip_before_action :authenticate_user!, only: :index
@@ -59,17 +62,21 @@ class RouteReviewsController < ApplicationController
     redirect_to new_user_session_path
   end
 
-  # The caller's existing review on this route, if any — create edits it
-  # instead of duplicating (technote §2.1: "edit their existing review
-  # rather than create a duplicate").
+  # The caller's existing review anywhere in the route's review family, if
+  # any — create edits it instead of duplicating (technote §2.1: "edit
+  # their existing review rather than create a duplicate"), wherever in the
+  # family it was first written: one review per user per ride.
   def set_own_review
-    @own_review = @route.route_reviews.find_by(user: current_user)
+    @own_review = RouteReview.find_by(user: current_user, route_id: @route.review_family_route_ids)
   end
 
-  # Update only ever touches the caller's own review row: a forged id for
-  # someone else's review (or an unknown one) is a 404, never a write.
+  # Update only ever touches the caller's own review row, found anywhere in
+  # the route's review family (a review written on the original stays
+  # editable from a saved copy): a forged id for someone else's review (or
+  # an unknown one) is a 404, never a write.
   def set_review_for_update
-    @review = @route.route_reviews.find_by(id: params[:id], user: current_user)
+    @review = RouteReview.find_by(id: params[:id], user: current_user,
+                                  route_id: @route.review_family_route_ids)
     raise ActiveRecord::RecordNotFound unless @review
   end
 
@@ -102,19 +109,19 @@ class RouteReviewsController < ApplicationController
 
   def paged_reviews
     page = [ params[:page].to_i, 1 ].max
-    @route.route_reviews
-          .includes(user: { avatar_attachment: :blob })
-          .order(created_at: :desc)
-          .offset((page - 1) * PER_PAGE)
-          .limit(PER_PAGE + 1) # one past the page: is there a next page?
+    RouteReview.where(route_id: @route.review_family_route_ids)
+               .includes(user: { avatar_attachment: :blob })
+               .order(created_at: :desc)
+               .offset((page - 1) * PER_PAGE)
+               .limit(PER_PAGE + 1) # one past the page: is there a next page?
   end
 
   # The first reviews page as the section renders it on a fresh load —
   # used by the save stream so the refreshed section matches the show view.
   def fresh_reviews
-    @route.route_reviews
-          .includes(user: { avatar_attachment: :blob })
-          .order(created_at: :desc)
-          .limit(PER_PAGE + 1)
+    RouteReview.where(route_id: @route.review_family_route_ids)
+               .includes(user: { avatar_attachment: :blob })
+               .order(created_at: :desc)
+               .limit(PER_PAGE + 1)
   end
 end

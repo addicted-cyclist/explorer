@@ -64,12 +64,15 @@ class RoutesController < ApplicationController
     @route_climbs = @route.route_climbs
     # Reviews: first page of the list (newest first) + the aggregates for
     # the header chip and the section summary, both one SQL round trip.
-    @reviews = @route.route_reviews
-                     .includes(user: { avatar_attachment: :blob })
-                     .order(created_at: :desc)
-                     .limit(RouteReviewsController::PER_PAGE + 1)
+    # Reviews are family-wide: the original and every saved copy still
+    # similar to it show the same list (Route#review_family_route_ids).
+    family_route_ids = @route.review_family_route_ids
+    @reviews = RouteReview.where(route_id: family_route_ids)
+                          .includes(user: { avatar_attachment: :blob })
+                          .order(created_at: :desc)
+                          .limit(RouteReviewsController::PER_PAGE + 1)
     @rating_summary = @route.rating_summary
-    @user_review = @route.route_reviews.find_by(user: current_user) if user_signed_in?
+    @user_review = RouteReview.find_by(user: current_user, route_id: family_route_ids) if user_signed_in?
   end
 
   def edit

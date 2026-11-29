@@ -188,7 +188,12 @@ module Planner
             { "points" => segment[:points], "time_s" => segment[:time_s] }
           end
         }
-        route.map_geometry = Map::TrackGeometry.build(points)
+        geometry = Map::TrackGeometry.build(points)
+        route.map_geometry = geometry
+        # Review family: a save rewrites the track, so re-check membership —
+        # a reroute beyond the similarity coefficient silently detaches the
+        # route from its family (Route#detach_from_review_group_unless_similar).
+        route.detach_from_review_group_unless_similar(geometry["coordinates"])
         # technote.CLIMBS-RATING.md §3.5: a save rewrites the track, so the
         # detected climbs are recalculated from the same points.
         route.replace_climbs_from(points)

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_11_26_100001) do
+ActiveRecord::Schema[7.2].define(version: 2026_11_29_090000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -91,6 +91,12 @@ ActiveRecord::Schema[7.2].define(version: 2026_11_26_100001) do
     t.index ["route_id"], name: "index_route_climbs_on_route_id"
   end
 
+  create_table "route_groups", force: :cascade do |t|
+    t.jsonb "reference_geometry"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+  end
+
   create_table "route_pois", force: :cascade do |t|
     t.bigint "route_id", null: false
     t.bigint "routing_waypoint_id"
@@ -145,6 +151,8 @@ ActiveRecord::Schema[7.2].define(version: 2026_11_26_100001) do
     t.jsonb "map_geometry"
     t.string "routing_profile"
     t.jsonb "planner_geometry"
+    t.bigint "route_group_id"
+    t.index ["route_group_id"], name: "index_routes_on_route_group_id"
     t.index ["user_id"], name: "index_routes_on_user_id"
   end
 
@@ -198,6 +206,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_11_26_100001) do
   add_foreign_key "route_pois", "routing_waypoints", on_delete: :nullify
   add_foreign_key "route_reviews", "routes"
   add_foreign_key "route_reviews", "users"
+  add_foreign_key "routes", "route_groups"
   add_foreign_key "routes", "users"
   add_foreign_key "routing_waypoints", "routes"
 end

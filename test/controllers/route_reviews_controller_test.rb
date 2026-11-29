@@ -184,6 +184,81 @@ class RouteReviewsControllerTest < ActionDispatch::IntegrationTest
     assert_match(/action="append" target="route-review-list"/, response.body)
   end
 
+  # ---- review family (saved copies share the original's reviews) -------------
+
+  test "reviews written on the original appear on a saved copy's page" do
+    author = User.create!(valid_user_attributes(email: "author@example.com"))
+    @route.route_reviews.create!(user: author, scenery_rating: 5, traffic_rating: 4, surface_rating: 5,
+                                 review_text: "Quiet climb, bring water.")
+    copy = @route.deep_copy_for(@user)
+    copy.save!
+
+    get route_path(copy)
+
+    assert_response :ok
+    assert_match "Quiet climb, bring water.", response.body
+    assert_match "1 rating", response.body
+    assert_match "1 review", response.body
+  end
+
+  test "submitting from a copy upserts the review first written on the original" do
+    @route.route_reviews.create!(user: @user, scenery_rating: 2, traffic_rating: 2, surface_rating: 2)
+    copy = @route.deep_copy_for(@user)
+    copy.save!
+
+    assert_no_difference -> { RouteReview.count } do
+      post route_route_reviews_path(copy), params: review_params,
+           headers: { "ACCEPT" => Mime[:turbo_stream].to_s }
+    end
+
+    assert_response :ok
+    review = RouteReview.sole
+    # The rider keeps exactly one review of the ride, still attached to the
+    # route it was first written on — now carrying the new ratings.
+    assert_equal @route.id, review.route_id
+    assert_equal [ 4, 3, 5 ], review.reload.attributes.values_at("scenery_rating", "traffic_rating", "surface_rating")
+  end
+
+  test "update finds the caller's review across the review family" do
+    review = @route.route_reviews.create!(user: @user, scenery_rating: 5, traffic_rating: 5, surface_rating: 5)
+    copy = @route.deep_copy_for(@user)
+    copy.save!
+
+    patch route_route_review_path(copy, review),
+          params: { route_review: { scenery_rating: 1, traffic_rating: 2, surface_rating: 3 } },
+          headers: { "ACCEPT" => Mime[:turbo_stream].to_s }
+
+    assert_response :ok
+    assert_equal [ 1, 2, 3 ], review.reload.attributes.values_at("scenery_rating", "traffic_rating", "surface_rating")
+  end
+
+  test "a diverged copy falls back to its own reviews only" do
+    author = User.create!(valid_user_attributes(email: "author@example.com"))
+    @route.route_reviews.create!(user: author, scenery_rating: 5, traffic_rating: 4, surface_rating: 5,
+                                 review_text: "Quiet climb, bring water.")
+    copy = @route.deep_copy_for(@user)
+    copy.save!
+    copy.detach_from_review_group_unless_similar([[ 9.5, 48.5 ], [ 9.6, 48.6 ]])
+    assert_nil copy.reload.route_group_id
+
+    get route_path(copy)
+
+    assert_response :ok
+    assert_match "No reviews yet", response.body
+    assert_no_match "Quiet climb, bring water.", response.body
+  end
+
+  test "index pagination serves the whole review family" do
+    seed_reviews(12)
+    copy = @route.deep_copy_for(@user)
+    copy.save!
+
+    get route_route_reviews_path(copy, page: 1), headers: { "ACCEPT" => Mime[:turbo_stream].to_s }
+
+    assert_response :ok
+    assert_equal 10, response.body.scan("Ride ").count
+  end
+
   private
 
   def seed_reviews(count)

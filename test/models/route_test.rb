@@ -401,6 +401,98 @@ class RouteTest < ActiveSupport::TestCase
     assert_in_delta 4.0, surface, 0.001
   end
 
+  # ---- review family (saved copies share their reviews) ----------------------
+
+  test "deep copy enrolls the copy and the original in one review family" do
+    route = create_parsed_route("Family founder")
+
+    copy = route.deep_copy_for(@user)
+    copy.save!
+
+    group = copy.reload.route_group
+    assert_not_nil group
+    assert_equal group.id, route.reload.route_group_id
+    assert_equal [ route.id, copy.id ].sort, Route.where(route_group_id: group.id).ids.sort
+    # The founding track is the original's stored map line.
+    assert_equal route.map_geometry["coordinates"], group.reference_geometry["coordinates"]
+  end
+
+  test "a copy of a copy joins the same family" do
+    route = create_parsed_route("Family founder")
+    copy = route.deep_copy_for(@user)
+    copy.save!
+
+    copy_of_copy = copy.deep_copy_for(@user)
+    copy_of_copy.save!
+
+    assert_equal copy.route_group_id, copy_of_copy.route_group_id
+    assert_equal 3, Route.where(route_group_id: route.reload.route_group_id).count
+  end
+
+  test "a route without a derivable track never forms a family" do
+    route = @user.routes.create!(source: "upload", title: "No gpx yet")
+
+    assert_no_difference -> { RouteGroup.count } do
+      copy = route.deep_copy_for(@user)
+      copy.save!
+    end
+
+    assert_nil route.reload.route_group_id
+  end
+
+  test "review_family_route_ids spans the family or falls back to the route alone" do
+    route = create_parsed_route("Family founder")
+    copy = route.deep_copy_for(@user)
+    copy.save!
+    loner = @user.routes.create!(source: "upload", title: "Loner")
+
+    assert_equal [ route.id, copy.id ].sort, route.review_family_route_ids.sort
+    assert_equal [ copy.id, route.id ].sort, copy.review_family_route_ids.sort
+    assert_equal [ loner.id ], loner.review_family_route_ids
+  end
+
+  test "rating_summary aggregates across the review family" do
+    route = create_parsed_route("Family founder")
+    copy = route.deep_copy_for(@user)
+    copy.save!
+    reviewer = User.create!(valid_user_attributes(email: "reviewer@example.com"))
+    route.route_reviews.create!(user: reviewer, scenery_rating: 5, traffic_rating: 3, surface_rating: 4)
+
+    # The copy shows the original's review in its own aggregates.
+    count, overall, scenery, traffic, surface = copy.rating_summary
+    assert_equal 1, count
+    assert_in_delta 4.0, overall, 0.001
+    assert_in_delta 5.0, scenery, 0.001
+    assert_in_delta 3.0, traffic, 0.001
+    assert_in_delta 4.0, surface, 0.001
+  end
+
+  test "detach_from_review_group_unless_similar keeps a similar track and drops a diverged one" do
+    route = create_parsed_route("Family founder")
+    copy = route.deep_copy_for(@user)
+    copy.save!
+    reference = route.map_geometry["coordinates"]
+
+    # A GPS-jitter-level rewrite (~8 m east) keeps the family...
+    copy.detach_from_review_group_unless_similar(reference.map { |lon, lat| [ lon + 0.0001, lat ] })
+    assert copy.reload.route_group_id.present?
+    # ...a reroute kilometres away leaves it...
+    copy.detach_from_review_group_unless_similar([[ 9.5, 48.5 ], [ 9.6, 48.6 ]])
+    assert_nil copy.reload.route_group_id
+    # ...detaching twice is a no-op...
+    copy.detach_from_review_group_unless_similar(reference)
+    assert_nil copy.reload.route_group_id
+    # ...and a degenerate line fails open (never detaches).
+    route.detach_from_review_group_unless_similar([])
+    assert route.reload.route_group_id.present?
+
+    # A group without a stored reference can never be judged — fail open.
+    orphan = @user.routes.create!(source: "upload", title: "Orphan member",
+                                  route_group: RouteGroup.create!(reference_geometry: nil))
+    orphan.detach_from_review_group_unless_similar([[ 9.5, 48.5 ], [ 9.6, 48.6 ]])
+    assert orphan.reload.route_group_id.present?
+  end
+
   test "destroying a route destroys its climbs and reviews" do
     route = @user.routes.create!(source: "upload", title: "Doomed")
     other = User.create!(valid_user_attributes(email: "other@example.com"))
@@ -418,6 +510,15 @@ class RouteTest < ActiveSupport::TestCase
   end
 
   private
+
+  # An uploaded route with its fixture GPX parsed — stats, bounds and the
+  # downsampled map line all in place (the usual review-family founder).
+  def create_parsed_route(title)
+    route = @user.routes.create!(source: "upload", title: title)
+    route.gpx_file.attach(io: File.open(@gpx_path), filename: "exploration.gpx", content_type: "application/gpx+xml")
+    route.parse_gpx!
+    route.reload
+  end
 
   # Minimal GPX document whose single track carries the given elevations,
   # one trackpoint per reading a minute apart along a short line.
