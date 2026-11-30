@@ -17,9 +17,9 @@ class RouteClimb < ApplicationRecord
   ].freeze
 
   CATEGORY_THRESHOLDS = [
-    [ "CAT 1", 900.0 ],
-    [ "CAT 2", 550.0 ],
-    [ "CAT 3", 300.0 ]
+    [ "HC", 800.0 ],
+    [ "CAT 2", 450.0 ],
+    [ "CAT 3", 200.0 ]
   ].freeze
 
   # profile_data JSON keys: { "segments" => [{ "start_distance_km" =>

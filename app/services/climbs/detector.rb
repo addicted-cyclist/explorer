@@ -54,7 +54,7 @@ module Climbs
     # ---- step 2: detection ---------------------------------------------------
     GRADIENT_WINDOW_M = 50.0        # rolling window behind every gradient
     MIN_UPHILL_GRADIENT = 0.5       # sustained positive gradient threshold (%)
-    MAX_MERGE_GAP_M = 200.0         # flats/descents up to this merge climbs
+    MAX_MERGE_GAP_M = 350.0         # flats/descents up to this merge climbs
     REFINE_WINDOW_M = 200.0         # local min/max search around run ends
     MIN_RUN_M = 20.0                # shorter runs are GPS fluctuation, dropped
 

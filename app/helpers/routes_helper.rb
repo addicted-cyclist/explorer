@@ -69,7 +69,7 @@ module RoutesHelper
 
   # ---- Climbs & reviews (technote.CLIMBS-RATING.md) -------------------------
 
-  # 11.2 -> "11.2"; nil -> an em dash (climb lengths, ramp spans)
+  # 11.2 -> "11.2"; nil -> an em dash (climb lengths)
   def format_km(km)
     return "&mdash;".html_safe if km.blank?
 

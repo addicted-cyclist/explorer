@@ -342,7 +342,7 @@ class RouteTest < ActiveSupport::TestCase
     assert_equal 1, route.route_climbs.count
     climb = route.route_climbs.first
     assert_equal "Climb 1", climb.name
-    assert_equal "CAT 4", climb.category # 160 m × 1.3 factor = 208 < 300
+    assert_equal "CAT 3", climb.category # 160 m × 1.3 factor = 208 > 200
     assert_in_delta 2000.0, climb.length * 1000, 120.0
     assert_in_delta 160.0, climb.elevation_gain, 10.0
     assert_in_delta 8.0, climb.average_gradient, 0.5

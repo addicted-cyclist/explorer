@@ -66,8 +66,8 @@ class Climbs::DetectorTest < ActiveSupport::TestCase
     # ascent reaches the top category.
     assert_operator RouteClimb.climb_score(330, 11.0), :>, RouteClimb.climb_score(330, 5.0)
     assert_equal "CAT 4", Climbs::Detector.detect(gentle).first[:category]
-    assert_equal "CAT 3", Climbs::Detector.detect(steep).first[:category]
-    assert_equal "CAT 1", Climbs::Detector.detect(big).first[:category]
+    assert_equal "CAT 2", Climbs::Detector.detect(steep).first[:category]
+    assert_equal "HC", Climbs::Detector.detect(big).first[:category]
   end
 
   test "merges climbs separated by a short descent into one" do

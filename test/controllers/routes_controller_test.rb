@@ -836,7 +836,7 @@ class RoutesControllerTest < ActionDispatch::IntegrationTest
     assert_match "7.8%", response.body
     assert_match "+875", response.body
     assert_match "14.2%", response.body
-    assert_match "Ramp Span", response.body
+    assert_match "Length", response.body
     # No surface source yet → the Unknown label, never an assumed value.
     assert_match "Surface: Unknown", response.body
     # The chart renders the stored gradient segment.
