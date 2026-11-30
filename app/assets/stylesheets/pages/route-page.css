@@ -151,7 +151,7 @@ a.route-detail__crumb-link:hover {
   appearance: none;
   background: var(--color-surface-card);
   color: var(--color-text-primary);
-  border: 1px solid var(--color-border-subtle);
+  border: 0px;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
   padding: 0.75rem 2rem 0.75rem 0.75rem;
@@ -182,7 +182,6 @@ a.route-detail__crumb-link:hover {
   align-items: center;
   gap: var(--space-2xs);
   background: var(--color-surface-card);
-  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
   padding: 0.75rem 0.875rem;
@@ -255,11 +254,6 @@ a.route-detail__crumb-link:hover {
   outline: none;
   border-color: var(--color-primary);
   background: var(--color-surface-card);
-}
-
-/* gpx.studio embed card */
-.route-detail__workspace {
-  padding-bottom: var(--space-2xl);
 }
 
 .route-detail__map {
@@ -373,4 +367,1001 @@ body.has-open-map {
   justify-content: center;
   gap: var(--space-xs);
   padding: var(--space-2xl) var(--space-lg);
+}
+
+/* ------------------------------------------------------------------ */
+/* Route detail — rating chip (technote.CLIMBS-RATING.md §4.2)         */
+/* ------------------------------------------------------------------ */
+
+.route-detail__rating {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-2xs);
+}
+
+.route-detail__rating-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  padding: 0.25rem 0.625rem;
+}
+
+.route-detail__rating-star {
+  color: #f59e0b;
+  font-variation-settings: "FILL" 1;
+}
+
+.route-detail__rating-break {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.route-detail__rating-break-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.route-detail__rating-break-item strong {
+  font-weight: 600;
+}
+
+.route-detail__rating-icon--scenery {
+  color: var(--color-track-split);
+}
+
+.route-detail__rating-icon--traffic {
+  color: var(--color-track-elevation);
+}
+
+.route-detail__rating-icon--surface {
+  color: var(--color-text-primary);
+}
+
+.route-detail__rating-sep {
+  color: var(--color-text-tertiary);
+}
+
+.route-detail__rate-star {
+  color: #f59e0b;
+}
+
+/* ------------------------------------------------------------------ */
+/* Route detail — climbs section (technote.CLIMBS-RATING.md §3)        */
+/* ------------------------------------------------------------------ */
+
+.climbs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  margin-top: var(--space-md);
+  padding: var(--space-lg);
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-sm);
+}
+
+.climbs__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+@media (min-width: 640px) {
+  .climbs__head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.climbs__title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.climbs__icon {
+  color: var(--color-accent-route);
+}
+
+.climbs__count {
+  padding: 0.125rem 0.5rem;
+  background: var(--color-surface-container-low);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-full);
+}
+
+.climbs__sub {
+  margin-top: var(--space-2xs);
+}
+
+.climbs__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.climbs__legend {
+  display: none;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+@media (min-width: 768px) {
+  .climbs__legend {
+    display: flex;
+  }
+}
+
+.climbs__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.climbs__dot {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: var(--radius-full);
+}
+
+.climbs__dot--steep {
+  background: var(--color-accent-route);
+}
+
+.climbs__dot--moderate {
+  background: var(--color-track-elevation);
+}
+
+.climbs__dot--gentle {
+  background: var(--color-track-split);
+}
+
+.climbs__nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.climbs__counter {
+  padding: 0.25rem 0.5rem;
+  background: var(--color-surface-container-low);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  font-weight: 500;
+}
+
+.climbs__nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  color: var(--color-text-secondary);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.climbs__nav-btn:hover:not([disabled]) {
+  background: var(--color-surface-container-low);
+  color: var(--color-text-primary);
+}
+
+.climbs__nav-btn[disabled] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Scroll-snap carousel: ~3 cards per view on desktop, ~1.15 on phones */
+.climbs__track {
+  display: flex;
+  gap: var(--space-md);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  /* Snap against the content edge, not the padding-box edge: the inline
+     padding stays visible at every snapped position (and at rest), and the
+     snap grid sits on exact card-slot multiples for the drag re-snap. */
+
+  scroll-padding-inline: var(--space-lg);
+  scrollbar-width: none;
+  margin-inline: calc(-1 * var(--space-lg));
+  padding-inline: var(--space-lg);
+  padding-bottom: var(--space-2xs);
+}
+
+.climbs__track::-webkit-scrollbar {
+  display: none;
+}
+
+/* Mouse drag-to-swipe: grab affordance only on fine pointers while the track
+   actually overflows (class toggled by the controller). While a drag is live,
+   mandatory snap is suspended so the track can follow the pointer freely —
+   the controller re-snaps to the nearest card on release. */
+@media (pointer: fine) {
+  .climbs__track--draggable {
+    cursor: grab;
+  }
+}
+
+.climbs__track--dragging {
+  scroll-snap-type: none;
+  cursor: grabbing;
+  user-select: none;
+}
+
+.climbs__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  padding: var(--space-lg);
+  background: var(--color-surface-canvas);
+  border-radius: var(--radius-lg);
+}
+
+/* Climb card */
+.climb-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  flex: 0 0 100%;
+  min-width: 280px;
+  scroll-snap-align: start;
+  padding: var(--space-md);
+  background: var(--color-surface-container-low);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.15s ease;
+}
+
+.climb-card:hover {
+  border-color: var(--color-border-strong);
+}
+
+@media (min-width: 640px) {
+  .climb-card {
+    flex-basis: calc(50% - var(--space-md) / 2);
+  }
+}
+
+@media (min-width: 1024px) {
+  .climb-card {
+    flex-basis: calc(33.333% - (2 * var(--space-md) / 3));
+  }
+}
+
+.climb-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: var(--space-xs);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.climb-card__badge {
+  padding: 0.125rem 0.5rem;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  border-radius: var(--radius);
+  font-size: 0.6875rem;
+  line-height: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.climb-card__title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  margin-top: var(--space-2xs);
+}
+
+.climb-card__peak {
+  flex: none;
+  padding: 0.125rem 0.375rem;
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius);
+}
+
+/* Key statistics strip */
+.climb-card__stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2xs);
+  margin-top: var(--space-2xs);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+
+.climb-card__stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.climb-card__stat-label {
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.climb-card__stat-value {
+  margin-top: 0.125rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.climb-card__stat-value--accent {
+  color: var(--color-accent-route);
+}
+
+.climb-card__stat-unit {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--color-text-secondary);
+}
+
+/* Gradient profile chart */
+.climb-card__chart-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: var(--space-2xs);
+}
+
+.climb-card__bounds {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 0.125rem;
+}
+
+.climb-card__bounds .c-primary {
+  font-weight: 600;
+}
+
+.climb-card__chart {
+  padding: var(--space-xs);
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+.climb-card__chart-svg {
+  display: block;
+  width: 100%;
+  height: 6rem;
+  overflow: visible;
+}
+
+/* Segment fills — the §3.3 gradient categories (descent is neutral) */
+.climb-card__seg--gentle {
+  fill: var(--color-track-split);
+  opacity: 0.85;
+}
+
+.climb-card__seg--moderate {
+  fill: var(--color-track-elevation);
+  opacity: 0.9;
+}
+
+.climb-card__seg--steep {
+  fill: var(--color-accent-route);
+  opacity: 0.9;
+}
+
+.climb-card__seg--descent {
+  fill: var(--color-surface-container-high);
+}
+
+.climb-card__profile {
+  fill: none;
+  stroke: #18181b;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.climb-card__flag-pole {
+  stroke: #18181b;
+  stroke-width: 1;
+}
+
+.climb-card__flag {
+  fill: var(--color-accent-route);
+}
+
+/* Per-segment gradient labels ride on the bars */
+.climb-card__seg-label {
+  font-size: 7.5px;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  fill: #ffffff;
+}
+
+.climb-card__seg-label--descent {
+  fill: var(--color-text-secondary);
+}
+
+.climb-card__ramp {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-top: 0.25rem;
+}
+
+.climb-card__ramp-line {
+  flex: 1;
+  height: 1px;
+  background: var(--color-border-strong);
+}
+
+.climb-card__ramp-label {
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.climb-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--space-xs);
+  padding-top: var(--space-xs);
+  border-top: 1px solid var(--color-border-subtle);
+  font-size: 0.6875rem;
+}
+
+.climb-card__foot-max {
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ */
+/* Route detail — reviews section (technote.CLIMBS-RATING.md §4)       */
+/* ------------------------------------------------------------------ */
+
+.reviews {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  margin-top: var(--space-md);
+  padding: var(--space-lg);
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-sm);
+}
+
+.reviews__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+@media (min-width: 640px) {
+  .reviews__head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .reviews__head .btn {
+    align-self: auto;
+  }
+}
+
+.reviews__title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.reviews__count {
+  padding: 0.125rem 0.5rem;
+  background: var(--color-surface-container-low);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-full);
+}
+
+.reviews__sub {
+  margin-top: var(--space-2xs);
+}
+
+.reviews__head .btn {
+  align-self: flex-start;
+}
+
+/* Empty state */
+.reviews__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xl) var(--space-lg);
+  background: var(--color-surface-canvas);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+
+.reviews__empty-icon {
+  color: var(--color-text-tertiary);
+}
+
+/* Aggregate summary (§4.2) */
+.reviews__summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  background: var(--color-surface-container-low);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+@media (min-width: 640px) {
+  .reviews__summary {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-lg);
+  }
+}
+
+.reviews__overall {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+}
+
+.reviews__overall-value {
+  letter-spacing: -0.02em;
+}
+
+.reviews__overall-stars {
+  display: inline-flex;
+  color: #f59e0b;
+}
+
+.reviews__overall-count {
+  white-space: nowrap;
+}
+
+.reviews__breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  flex: 1;
+  min-width: 0;
+}
+
+.reviews__breakdown-row {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr 2.5rem;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.reviews__breakdown-track {
+  position: relative;
+  height: 0.375rem;
+  background: var(--color-surface-container-high);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+.reviews__breakdown-fill {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  background: #f59e0b;
+  border-radius: var(--radius-full);
+}
+
+.reviews__breakdown-value {
+  text-align: right;
+  font-weight: 600;
+}
+
+/* Review list */
+.reviews__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.review-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  background: var(--color-surface-container-low);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.review-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+
+.review-card__user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.review-card__avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  overflow: hidden;
+}
+
+.review-card__avatar .account-avatar__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.review-card__avatar .account-avatar__initials {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.review-card__id {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.review-card__meta {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.review-card__overall {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+
+.review-card__stars {
+  display: inline-flex;
+  color: #f59e0b;
+}
+
+.review-card__edit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-left: var(--space-2xs);
+  border-radius: var(--radius-lg);
+  color: var(--color-text-secondary);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.review-card__edit:hover {
+  background: var(--color-surface-container);
+  color: var(--color-text-primary);
+}
+
+.review-card__subratings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+}
+
+.review-card__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius);
+  font-size: 0.75rem;
+}
+
+.review-card__pill-value {
+  font-weight: 600;
+}
+
+.review-card__text {
+  margin-top: 0.25rem;
+  line-height: 1.5;
+}
+
+.reviews__more {
+  display: flex;
+  justify-content: center;
+}
+
+.reviews__more:empty {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Rate & Review modal (technote.CLIMBS-RATING.md §2)                  */
+/* Reuses the shared .modal / .modal__card / .modal__backdrop system   */
+/* ------------------------------------------------------------------ */
+
+.rate-modal__card {
+  max-width: 34rem;
+  padding: 0;
+}
+
+.rate-modal__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.rate-modal__heading {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-xs);
+}
+
+.rate-modal__head-icon {
+  color: #f59e0b;
+}
+
+.rate-modal__route {
+  margin-top: 0.125rem;
+}
+
+.rate-modal__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-lg);
+  color: var(--color-text-secondary);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.rate-modal__close:hover {
+  background: var(--color-surface-container-low);
+  color: var(--color-text-primary);
+}
+
+.rate-modal__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  padding: var(--space-lg);
+}
+
+.rate-modal__errors {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--color-accent-route-soft);
+  color: var(--color-on-error-container);
+  border-radius: var(--radius-lg);
+  font-size: 0.8125rem;
+}
+
+/* Calculated overall rating — read-only by design (technote §2.2) */
+.rate-modal__overall {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-surface-container-low);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+@media (min-width: 480px) {
+  .rate-modal__overall {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.rate-modal__overall-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.rate-modal__overall-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-weight: 600;
+}
+
+.rate-modal__overall-glyph {
+  color: #f59e0b;
+}
+
+.rate-modal__overall-value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.rate-modal__overall-stars {
+  display: inline-flex;
+  color: #f59e0b;
+}
+
+.rate-modal__overall-stars .material-symbols-outlined {
+  font-variation-settings: "FILL" 0;
+}
+
+.rate-modal__overall-score {
+  min-width: 2.5rem;
+  text-align: right;
+}
+
+/* The three detailed rating groups */
+.rate-modal__groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.rate-modal__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+@media (min-width: 480px) {
+  .rate-modal__group {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.rate-modal__group-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.rate-modal__group-icon--scenery {
+  color: var(--color-track-split);
+}
+
+.rate-modal__group-icon--traffic {
+  color: var(--color-track-elevation);
+}
+
+.rate-modal__group-icon--surface {
+  color: var(--color-text-primary);
+}
+
+.rate-modal__group-control {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.rate-modal__stars {
+  display: inline-flex;
+  gap: 0.125rem;
+}
+
+.rate-modal__star {
+  display: inline-flex;
+  padding: 0.125rem;
+  color: var(--color-border-strong);
+  transition:
+    color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.rate-modal__star:hover {
+  transform: scale(1.1);
+}
+
+.rate-modal__star.is-active {
+  color: #f59e0b;
+}
+
+.rate-modal__star.is-active .material-symbols-outlined {
+  font-variation-settings: "FILL" 1;
+}
+
+.rate-modal__score {
+  min-width: 4.5rem;
+  text-align: right;
+  font-weight: 500;
+}
+
+.rate-modal__field {
+  display: flex;
+  flex-direction: column;
+}
+
+.rate-modal__bike {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.rate-modal__bike-icon {
+  position: absolute;
+  left: 0.625rem;
+  color: var(--color-text-tertiary);
+  pointer-events: none;
+}
+
+.rate-modal__bike .input {
+  padding-left: 2.25rem;
+}
+
+.rate-modal__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  padding-top: var(--space-xs);
+}
+
+.rate-modal__signin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-xl) var(--space-lg);
 }

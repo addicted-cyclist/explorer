@@ -1,4 +1,5 @@
 import maplibregl from "maplibre-gl";
+import { routeArrowImage } from "./route_arrow_image";
 
 // Route Planner engine (technote.ROUTE-DRAW.md) — the editing brain behind
 // the My Map "Draw new route" mode. Owns the editor session (Routing
@@ -21,6 +22,10 @@ import maplibregl from "maplibre-gl";
 const ROUTE_COLOR = "#000dff";
 const ROUTE_CASING = "#ffffff";
 const FAILED_COLOR = "#b91c1c";
+// Registered map image for the direction chevrons — a distinct id from the
+// My Map browsing highlight's "route-arrow": both images live on the same
+// map style, and MapLibre throws on a duplicate addImage.
+const ARROW_IMAGE_ID = "planner-route-arrow";
 // The route's direction cue (§5.1): an EVEN dashed overlay — one dash length
 // everywhere — in blues that run deep → light along every segment, so the
 // line still reads start → finish. Deliberately static: no animation, the
@@ -62,13 +67,6 @@ function elevationDeltas(elevations) {
 
 function deepClone(value) {
   return JSON.parse(JSON.stringify(value));
-}
-
-function formatDuration(seconds) {
-  if (!seconds || seconds <= 0) return "\u2014";
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.round((seconds % 3600) / 60);
-  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes} min`;
 }
 
 // Haversine length of a [lon, lat(, ele)] polyline in metres. The editor boot
@@ -193,7 +191,6 @@ export class RoutePlanner {
         points: usable ? points : [],
         distanceM: usable ? polylineDistanceM(points) : 0,
         ascendM: 0,
-        timeS: 0,
         status: usable ? "ok" : "pending",
       };
     };
@@ -209,7 +206,6 @@ export class RoutePlanner {
       points: [],
       distanceM: 0,
       ascendM: 0,
-      timeS: 0,
       status: "pending",
     }));
   }
@@ -266,7 +262,6 @@ export class RoutePlanner {
       points: deepClone(segment.points),
       distanceM: segment.distanceM,
       ascendM: 0,
-      timeS: 0,
       status: segment.status,
     }));
     this.dom.title.value = this.title;
@@ -406,7 +401,6 @@ export class RoutePlanner {
           points: [],
           distanceM: 0,
           ascendM: 0,
-          timeS: 0,
           status: "pending",
         },
       );
@@ -492,7 +486,6 @@ export class RoutePlanner {
         segment.points = data.coordinates || [];
         segment.distanceM = Number(data.distance_m) || 0;
         segment.ascendM = Number(data.ascend_m) || 0;
-        segment.timeS = Number(data.time_s) || 0;
         segment.status = "ok";
         this.updateRouteGeometry();
         this.renderStats();
@@ -563,8 +556,10 @@ export class RoutePlanner {
     // segment. All later segments shift with the splice.
     this.segments.splice(wasLast ? index - 1 : index, 1);
     if (this.selectedWaypointIndex !== null) {
-      if (this.selectedWaypointIndex === index) this.selectedWaypointIndex = null;
-      else if (this.selectedWaypointIndex > index) this.selectedWaypointIndex -= 1;
+      if (this.selectedWaypointIndex === index)
+        this.selectedWaypointIndex = null;
+      else if (this.selectedWaypointIndex > index)
+        this.selectedWaypointIndex -= 1;
     }
     this.pois.forEach((poi) => {
       if (poi.waypoint_index === index) poi.waypoint_index = null;
@@ -572,8 +567,13 @@ export class RoutePlanner {
     });
     this.syncWaypointMarkers();
     this.syncPoiMarkers();
-    this.renderWaypointList();
-    this.renderStats();
+    // renderAll rebuilds the map source from the spliced segments: dropping a
+    // segment that never recalculates (first/last RW of a linear route
+    // schedule nothing) must erase its line from the map NOW — waiting for a
+    // recalc response that never comes leaves the deleted segment painted
+    // until the next waypoint placement. Also refreshes the profile chart,
+    // which otherwise keeps the removed segment's elevation.
+    this.renderAll();
     const indexes = new Set();
     if (index > 0 && index < last) indexes.add(index - 1);
     if (this.loop && (index === 0 || wasLast))
@@ -636,7 +636,6 @@ export class RoutePlanner {
       points: [],
       distanceM: 0,
       ascendM: 0,
-      timeS: 0,
       status: "pending",
     });
     this.selectedWaypointIndex = index + 1;
@@ -671,7 +670,6 @@ export class RoutePlanner {
         points: source ? [...source.points].reverse() : [],
         distanceM: source ? source.distanceM : 0,
         ascendM: source ? source.ascendM : 0,
-        timeS: source ? source.timeS : 0,
         status: source ? source.status : "pending",
       });
     }
@@ -734,6 +732,18 @@ export class RoutePlanner {
         lineMetrics: true,
       });
     }
+    // Direction chevrons ride the route line (the §5.1 start → finish cue):
+    // register the glyph once per map style — sources/layers/images survive
+    // Exit, so re-entry must not addImage again (idempotency, see above).
+    if (!this.map.hasImage(ARROW_IMAGE_ID)) {
+      try {
+        this.map.addImage(ARROW_IMAGE_ID, routeArrowImage(ROUTE_COLOR), {
+          pixelRatio: 2,
+        });
+      } catch (error) {
+        console.warn("Planner direction arrows unavailable:", error);
+      }
+    }
     const definitions = [
       {
         id: "planner-route-casing",
@@ -787,6 +797,29 @@ export class RoutePlanner {
         paint: {
           "line-width": 5,
           "line-color": ROUTE_COLOR,
+        },
+      },
+      {
+        // Direction chevrons along the drawn route — the same mechanic as
+        // the My Map highlight (route_arrow_image.js): symbol-placement:
+        // line turns each glyph to the path tangent, so the waypoint order
+        // reads start → finish at a glance and reversing the route (§5.5)
+        // flips every chevron. Failed segments stay undecorated, matching
+        // the blue line's filter. Spacing is screen pixels (re-placed every
+        // zoom, like the browsing highlight), slightly denser than My Map's
+        // 200 — the draft is the working focus.
+        id: "planner-route-arrows",
+        type: "symbol",
+        source: "planner-route",
+        filter: ["!", ["get", "failed"]],
+        layout: {
+          "symbol-placement": "line",
+          "symbol-spacing": 160,
+          "icon-image": ARROW_IMAGE_ID,
+          "icon-rotation-alignment": "map",
+          "icon-pitch-alignment": "map",
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
         },
       },
     ];
@@ -883,7 +916,11 @@ export class RoutePlanner {
     // (every plotted waypoint sits ON its line): dragging a waypoint must
     // never also start a segment drag that plants a second waypoint.
     const target = event.originalEvent && event.originalEvent.target;
-    if (target && target.closest && target.closest(".planner-marker, .planner-poi"))
+    if (
+      target &&
+      target.closest &&
+      target.closest(".planner-marker, .planner-poi")
+    )
       return;
     event.preventDefault();
     const segmentIndex = Number(event.features[0].properties.segment);
@@ -947,7 +984,6 @@ export class RoutePlanner {
       points: [],
       distanceM: 0,
       ascendM: 0,
-      timeS: 0,
       status: "pending",
     });
     this.syncWaypointMarkers();
@@ -1274,10 +1310,6 @@ export class RoutePlanner {
       (total, segment) => total + (segment.distanceM || 0),
       0,
     );
-    const timeS = this.segments.reduce(
-      (total, segment) => total + (segment.timeS || 0),
-      0,
-    );
     const elevations = this.combinedElevations();
     const deltas =
       elevations.length >= 2
@@ -1287,7 +1319,6 @@ export class RoutePlanner {
       distanceM > 0 ? `${KM_FORMAT.format(distanceM / 1000)} km` : "—";
     this.dom.statElevation.textContent =
       deltas.gain > 0 ? `+${Math.round(deltas.gain)} m` : "—";
-    this.dom.statTime.textContent = timeS > 0 ? formatDuration(timeS) : "—";
     this.dom.statPoints.textContent = INT_FORMAT.format(this.waypoints.length);
   }
 
@@ -1336,10 +1367,7 @@ export class RoutePlanner {
         "aria-pressed",
         index === this.selectedWaypointIndex ? "true" : "false",
       );
-      row.setAttribute(
-        "aria-label",
-        `Waypoint ${index + 1}: click to select`,
-      );
+      row.setAttribute("aria-label", `Waypoint ${index + 1}: click to select`);
       row.addEventListener("click", (event) => {
         if (event.target.closest(".mymap-planner__row-action")) return;
         this.selectWaypoint(index);
@@ -1509,7 +1537,6 @@ export class RoutePlanner {
       })),
       segments: this.segments.map((segment) => ({
         points: segment.points,
-        time_s: segment.timeS > 0 ? segment.timeS : null,
       })),
     };
   }

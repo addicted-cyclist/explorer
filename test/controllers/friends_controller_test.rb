@@ -233,6 +233,53 @@ class FriendsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_user_session_path
   end
 
+  test "index orders friend cards by last completed ride, newest first, empty last" do
+    older = User.create!(valid_user_attributes(
+      email: "older@example.com",
+      first_name: "Oldie",
+      last_name: "Goldie",
+      username: "oldie"))
+    newer = User.create!(valid_user_attributes(
+      email: "newer@example.com",
+      first_name: "Newbie",
+      last_name: "Silver",
+      username: "newbie"))
+    idle = User.create!(valid_user_attributes(
+      email: "idle@example.com",
+      first_name: "Putin",
+      last_name: "Vol",
+      username: "idle"))
+
+    Friendship.connect!(@user, older)
+    Friendship.connect!(@user, newer)
+    Friendship.connect!(@user, idle)
+
+    older_ride = older.routes.create!(title: "old ride", completed: true)
+    older.calendar_entries.create!(
+      route: older_ride,
+      scheduled_on: 3.days.ago,
+      start_time: Time.current.change(hour: 8),
+      end_time: Time.current.change(hour: 10),
+      completed: true)
+
+    newer_ride = older.routes.create!(title: "new ride", completed: true)
+    newer.calendar_entries.create!(
+      route: newer_ride,
+      scheduled_on: 1.days.ago,
+      start_time: Time.current.change(hour: 8),
+      end_time: Time.current.change(hour: 10),
+      completed: true)
+
+    get friends_url
+
+    assert_response :success
+    usernames = response.body.scan(/data-search="[^"]*"/).flatten
+    assert_equal 3, usernames.size
+    assert_includes usernames[0], "newbie"
+    assert_includes usernames[1], "oldie"
+    assert_includes usernames[2], "idle"
+  end
+
   private
 
   # The popup only answers Turbo Frame navigations — mirror the header the

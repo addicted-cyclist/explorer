@@ -1,0 +1,79 @@
+<%# technote.CLIMBS-RATING.md §4 — Reviews & Ride Reports: aggregate
+    summary (§4.2), the review list (newest first, paginated via the
+    route-review-more row's Turbo Stream link) and the empty state. %>
+<% count, avg_overall, avg_scenery, avg_traffic, avg_surface = @rating_summary %>
+<% has_more = @reviews.size > RouteReviewsController::PER_PAGE %>
+<section class="reviews" id="route-detail-reviews" aria-label="Reviews and ride reports">
+  <header class="reviews__head">
+    <div class="reviews__heading">
+      <div class="reviews__title-row">
+        <span class="material-symbols-outlined reviews__icon ms-22">reviews</span>
+        <h2 class="reviews__title t-headline-sm c-primary">Reviews</h2>
+        <span class="reviews__count t-code-sm c-secondary"><%= pluralize(count.to_i, "review") %></span>
+      </div>
+      <p class="reviews__sub t-body-sm c-secondary">
+        Rider feedback, surface observations, water stops, and seasonal tips.
+      </p>
+    </div>
+    <% if user_signed_in? %>
+      <button type="button" class="btn btn--primary" data-modal-open="rate-route-modal">
+        <span class="material-symbols-outlined ms-18">edit_note</span>
+        <span>Write a Review</span>
+      </button>
+    <% else %>
+      <%# Guests get the sign-in bounce — the same "authorize to act"
+          contract as the public calendar's Join. %>
+      <%= link_to new_user_session_path, class: "btn btn--primary" do %>
+        <span class="material-symbols-outlined ms-18">edit_note</span>
+        <span>Write a Review</span>
+      <% end %>
+    <% end %>
+  </header>
+
+  <% if count.to_i.zero? %>
+    <div class="reviews__empty">
+      <span class="material-symbols-outlined reviews__empty-icon ms-24">rate_review</span>
+      <p class="reviews__empty-title t-title-md c-primary">No reviews yet</p>
+      <p class="reviews__empty-sub t-body-sm c-secondary">
+        Be the first to rate this route — scenery, traffic, surface and the bike you rode.
+      </p>
+      <% if user_signed_in? %>
+        <button type="button" class="btn btn--secondary" data-modal-open="rate-route-modal">
+          <span class="material-symbols-outlined ms-18">edit_note</span>
+          <span>Write the first review</span>
+        </button>
+      <% end %>
+    </div>
+  <% else %>
+    <div class="reviews__summary">
+      <div class="reviews__overall">
+        <span class="reviews__overall-value t-headline-lg c-primary"><%= format_rating(avg_overall) %></span>
+        <span class="reviews__overall-stars"><%= rating_stars(avg_overall.to_f) %></span>
+      </div>
+      <div class="reviews__breakdown">
+        <% { "Scenery" => avg_scenery, "Traffic" => avg_traffic, "Surface" => avg_surface }.each do |label, value| %>
+          <div class="reviews__breakdown-row">
+            <span class="reviews__breakdown-label t-label-sm c-secondary"><%= label %></span>
+            <span class="reviews__breakdown-track"><span class="reviews__breakdown-fill" style="width: <%= ((value.to_f / 5.0) * 100).round %>%"></span></span>
+            <span class="reviews__breakdown-value t-code-sm c-primary"><%= format_rating(value) %></span>
+          </div>
+        <% end %>
+      </div>
+    </div>
+
+    <div class="reviews__list" id="route-review-list">
+      <%# Fully-qualified partial path: this section is also rendered from
+          the route_reviews stream templates, where an implicit name would
+          resolve against route_reviews/. %>
+      <%= render partial: "routes/review_card",
+                 collection: @reviews.first(RouteReviewsController::PER_PAGE), as: :review %>
+    </div>
+
+    <div class="reviews__more" id="route-review-more">
+      <% if has_more %>
+        <%= link_to "Load more reviews", route_route_reviews_path(@route, page: 2),
+                    class: "btn btn--secondary", data: { turbo_stream: true } %>
+      <% end %>
+    </div>
+  <% end %>
+</section>

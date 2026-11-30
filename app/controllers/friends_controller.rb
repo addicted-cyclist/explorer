@@ -12,6 +12,9 @@ class FriendsController < ApplicationController
   def index
     @friends = current_user.friends.order(:username)
     @friend_cards = User.friend_cards_for(@friends, Date.current.all_week)
+      .sort_by { |_, card| [
+        card.ride_date ? -card.ride_date.to_date.jd : Float::INFINITY,
+        card.friend.username ] }.to_h
     @riding_count = @friend_cards.values.count { |card| card.week_count.positive? }
 
     @incoming_requests = current_user.incoming_requests.includes(:user).order(created_at: :desc)

@@ -18,6 +18,13 @@ export default class extends Controller {
     document.addEventListener("click", this.boundOpenFromTrigger)
     document.addEventListener("keydown", this.boundKeydown)
 
+    // Server-rendered open state (a 422 re-render of the review modal
+    // keeps the dialog up with the errors inline): restore the body lock
+    // the old node's disconnect just released.
+    if (this.element.classList.contains("is-open")) {
+      document.body.classList.add("has-open-modal")
+    }
+
     if (this.element.dataset.modalAutoOpen === "true") this.open()
   }
 

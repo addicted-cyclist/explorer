@@ -21,7 +21,9 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h2", text: "Connected Accounts"
     assert_select "h2", text: "Danger Zone"
     assert_match "@#{@user.username}", response.body
-    assert_match "Private — only friends can view", response.body
+    # v-tumbler-desc: the switch label is static now ("Public calendar");
+    # the live share link block only renders while the calendar is public.
+    assert_match "Public calendar", response.body
     # No share link while the calendar is private
     assert_select ".account__share", count: 0
   end

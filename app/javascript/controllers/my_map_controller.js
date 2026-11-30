@@ -2,6 +2,7 @@ import { Controller } from "@hotwired/stimulus";
 import maplibregl from "maplibre-gl";
 import { captureRouteThumbs } from "../map/route_thumb_capture";
 import { RoutePlanner } from "../map/route_planner";
+import { routeArrowImage } from "../map/route_arrow_image";
 
 const KM_FORMAT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 const INT_FORMAT = new Intl.NumberFormat("en-US");
@@ -169,6 +170,9 @@ export default class MyMapController extends Controller {
     this.publicTruncated = false;
     this.activeScope = "all";
     this.selectedId = null;
+    // A save wants its route selected, but the fresh feature only exists once
+    // the post-save refetch lands (see afterPlannerSave / rerenderSelection).
+    this.pendingSelectId = null;
     this.viewportResolved = false;
     this.lastFetchedKey = null;
     // Delta-loading state per feed: merged features by id (never evicted —
@@ -496,38 +500,11 @@ export default class MyMapController extends Controller {
     });
   }
 
-  // The glyph: a white chevron pointing RIGHT in image space. MapLibre's
-  // symbol-placement: line rotates each placed symbol so the glyph's local
-  // +x axis follows the path direction (travel order) — an up-pointing
-  // glyph would render 90° counterclockwise off the line, i.e. "random"
-  // perpendicular arrows. A wider under-stroke in the highlight line's
-  // color keeps the white chevron readable where it overhangs the line
-  // onto its white casing. Rendered at 2x and handed to MapLibre with
-  // pixelRatio: 2 so it stays crisp on HiDPI screens.
+  // The glyph: white right-pointing chevron with an under-stroke in the
+  // highlight line's color — geometry and rationale live in the shared
+  // module (route_arrow_image.js), which the Route Planner arrows use too.
   arrowImage() {
-    const scale = 2;
-    const size = 18 * scale;
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext("2d");
-    ctx.scale(scale, scale);
-    ctx.lineJoin = "round";
-    ctx.lineCap = "round";
-    const chevron = () => {
-      ctx.beginPath();
-      ctx.moveTo(5.5, 3.5);
-      ctx.lineTo(12.5, 9);
-      ctx.lineTo(5.5, 14.5);
-      ctx.stroke();
-    };
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = "#0f172a";
-    chevron();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "#ffffff";
-    chevron();
-    return ctx.getImageData(0, 0, size, size);
+    return routeArrowImage("#0f172a");
   }
 
   bindClicks() {
@@ -771,7 +748,14 @@ export default class MyMapController extends Controller {
     this.ownLastFetchedKey = null;
     this.refreshViewportData();
     this.setStatus(`Route saved — it is now in My Routes.`, "ok");
-    if (payload && payload.id) this.selectRoute(payload.id);
+    // Selecting right away renders whatever the cache still holds — the
+    // STALE pre-edit feature for an edit (old Est. moving, distance,
+    // elevation, profile), and nothing at all for a first save. The refetch
+    // above heals it: when the fresh own-routes data lands, rerenderSelection
+    // re-renders the popup from the edited feature and picks up a first-save
+    // selection.
+    this.pendingSelectId = payload && payload.id ? payload.id : null;
+    if (this.pendingSelectId !== null) this.selectRoute(this.pendingSelectId);
   }
 
   // "Return to my routes" button (technote §3.2) as a small custom control.
@@ -863,6 +847,10 @@ export default class MyMapController extends Controller {
       this.renderDrawer();
       this.updateCounts();
       this.settleStatus();
+      // Fresh data may change the selected route's stats (a planner save
+      // selects while this refetch is still in flight) — re-render the
+      // popup/highlight from the merged feature.
+      this.rerenderSelection();
       // Step 2 thumbnails: routes the payload shows without a thumb are
       // healed invisibly right after the map data lands.
       this.selfHealThumbs();
@@ -1350,6 +1338,32 @@ export default class MyMapController extends Controller {
     const highlight = this.map && this.map.getSource("route-highlight");
     if (highlight) highlight.setData(MyMapController.EMPTY_COLLECTION);
     this.renderDrawer();
+  }
+
+  // Re-render the selection from the CURRENT cache. afterPlannerSave selects
+  // while the refetch carrying the edited stats is still in flight, so the
+  // popup first shows the stale pre-edit feature (or nothing, for a first
+  // save). When fresh own-routes data lands, the popup and highlight must
+  // heal — Est. moving, distance, elevation gain and the profile all change
+  // with an edit. One pending-select attempt per landing: a saved route
+  // outside the fetched viewport is simply not auto-selected (the user
+  // clicks it like any other route).
+  rerenderSelection() {
+    if (this.pendingSelectId !== null && this.pendingSelectId !== undefined) {
+      const pending = this.pendingSelectId;
+      this.pendingSelectId = null;
+      if (this.findFeature(pending)) {
+        this.selectRoute(pending);
+        return;
+      }
+    }
+    if (this.selectedId === null || this.selectedId === undefined) return;
+    const feature = this.findFeature(this.selectedId);
+    if (!feature) return;
+    const highlight = this.map && this.map.getSource("route-highlight");
+    if (highlight)
+      highlight.setData({ type: "FeatureCollection", features: [feature] });
+    this.renderPopup(feature);
   }
 
   // Turbo's page cache must never capture transient overlay state: a popup
@@ -2109,7 +2123,7 @@ export default class MyMapController extends Controller {
 
   formatDuration(seconds) {
     if (!seconds) return "—";
-    const hours = Math.round(seconds / 3600);
+    const hours = Math.floor(seconds / 3600);
     const minutes = Math.round((seconds % 3600) / 60);
     if (seconds >= 3600) return `${hours}h ${minutes}m`;
     return `${minutes} min`;

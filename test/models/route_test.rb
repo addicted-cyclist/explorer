@@ -323,7 +323,221 @@ class RouteTest < ActiveSupport::TestCase
     assert_not_includes scope, away
   end
 
+  # ---- climbs & reviews (technote.CLIMBS-RATING.md) -------------------------
+
+  test "parse_gpx! derives and stores the detected climbs" do
+    # 400 m flat, 2 km at 8% (+160 m), 400 m flat: one modest climb. Points
+    # step 10 m of ground distance northward (Δlat = 10 / 111,320).
+    points = []
+    ele = 100.0
+    280.times do |i|
+      ele += 0.8 if i.between?(40, 239)
+      points << [ 8.5, (47.0 + i * 10 / 111_320.0).round(6), ele.round(2) ]
+    end
+    route = @user.routes.create!(source: "upload", title: "Climbed")
+    route.gpx_file.attach(io: StringIO.new(gpx_from_points(points)),
+                          filename: "climb.gpx", content_type: "application/gpx+xml")
+    route.parse_gpx!
+
+    assert_equal 1, route.route_climbs.count
+    climb = route.route_climbs.first
+    assert_equal "Climb 1", climb.name
+    assert_equal "CAT 3", climb.category # 160 m × 1.3 factor = 208 > 200
+    assert_in_delta 2000.0, climb.length * 1000, 120.0
+    assert_in_delta 160.0, climb.elevation_gain, 10.0
+    assert_in_delta 8.0, climb.average_gradient, 0.5
+    assert_operator climb.maximum_gradient, :>=, climb.average_gradient
+    # The card chart ships equal-length segments with categories.
+    assert_not_empty climb.segments
+    assert climb.segments.all? { |segment| segment["category"].present? }
+    # No surface source in GPX: nil stored, "Unknown" rendered.
+    assert_nil climb.paved_percentage
+  end
+
+  test "route_climbs read back hardest first (HC → CAT 2 → CAT 3 → CAT 4)" do
+    route = @user.routes.create!(source: "upload", title: "Grand")
+    add_climb = lambda do |name, category, start|
+      route.route_climbs.create!(name: name, category: category, start_distance: start,
+                                 end_distance: start + 1, length: 1, start_elevation: 100,
+                                 peak_elevation: 200, elevation_gain: 100,
+                                 average_gradient: 8, maximum_gradient: 10)
+    end
+    add_climb.call("Climb 1", "CAT 3", 1.0)
+    add_climb.call("Climb 2", "CAT 4", 2.0)
+    add_climb.call("Climb 3", "HC", 3.0)
+    add_climb.call("Climb 4", "CAT 2", 4.0)
+    add_climb.call("Climb 5", "HC", 5.0) # ties with Climb 3 → earlier start first
+
+    climbs = route.route_climbs.reload
+    assert_equal [ "HC", "HC", "CAT 2", "CAT 3", "CAT 4" ], climbs.map(&:category)
+    assert_equal [ "Climb 3", "Climb 5", "Climb 4", "Climb 1", "Climb 2" ], climbs.map(&:name)
+  end
+
+  test "replace_climbs_from clears stale climbs when the track has none" do
+    route = @user.routes.create!(source: "upload", title: "Stale")
+    route.route_climbs.create!(name: "Climb 1", category: "CAT 3", start_distance: 1,
+                               end_distance: 2, length: 1, start_elevation: 100,
+                               peak_elevation: 200, elevation_gain: 100,
+                               average_gradient: 10, maximum_gradient: 12)
+
+    route.replace_climbs_from([ [ 8.0, 47.0, 100.0 ], [ 8.001, 47.0, 100.0 ] ])
+
+    assert_empty route.route_climbs.reload
+  end
+
+  test "deep copy carries the detected climbs as its own rows" do
+    route = @user.routes.create!(source: "upload", title: "Original")
+    route.route_climbs.create!(name: "Climb 1", category: "CAT 2", start_distance: 3.2,
+                               end_distance: 9.4, length: 6.2, start_elevation: 1200,
+                               peak_elevation: 1815, elevation_gain: 615,
+                               average_gradient: 9.9, maximum_gradient: 12.4)
+
+    copy = route.deep_copy_for(@user)
+    copy.save!
+
+    assert_equal 1, copy.route_climbs.count
+    copied = copy.route_climbs.first
+    assert_equal "CAT 2", copied.category
+    assert_in_delta 615, copied.elevation_gain, 0.01
+    assert_not_equal route.route_climbs.first.id, copied.id
+  end
+
+  test "rating_summary aggregates in one round trip" do
+    route = @user.routes.create!(source: "upload", title: "Rated")
+    assert_equal [ 0, nil, nil, nil, nil ], route.rating_summary
+
+    other = User.create!(valid_user_attributes(email: "other@example.com"))
+    route.route_reviews.create!(user: other, scenery_rating: 5, traffic_rating: 3, surface_rating: 4)
+    another = User.create!(valid_user_attributes(email: "another@example.com"))
+    route.route_reviews.create!(user: another, scenery_rating: 3, traffic_rating: 3, surface_rating: 4)
+
+    count, overall, scenery, traffic, surface = route.rating_summary
+    assert_equal 2, count
+    # Overalls: (5+3+4)/3 = 4.0 and (3+3+4)/3 = 10/3; mean = 11/3.
+    assert_in_delta 11.0 / 3, overall, 0.001
+    assert_in_delta 4.0, scenery, 0.001
+    assert_in_delta 3.0, traffic, 0.001
+    assert_in_delta 4.0, surface, 0.001
+  end
+
+  # ---- review family (saved copies share their reviews) ----------------------
+
+  test "deep copy enrolls the copy and the original in one review family" do
+    route = create_parsed_route("Family founder")
+
+    copy = route.deep_copy_for(@user)
+    copy.save!
+
+    group = copy.reload.route_group
+    assert_not_nil group
+    assert_equal group.id, route.reload.route_group_id
+    assert_equal [ route.id, copy.id ].sort, Route.where(route_group_id: group.id).ids.sort
+    # The founding track is the original's stored map line.
+    assert_equal route.map_geometry["coordinates"], group.reference_geometry["coordinates"]
+  end
+
+  test "a copy of a copy joins the same family" do
+    route = create_parsed_route("Family founder")
+    copy = route.deep_copy_for(@user)
+    copy.save!
+
+    copy_of_copy = copy.deep_copy_for(@user)
+    copy_of_copy.save!
+
+    assert_equal copy.route_group_id, copy_of_copy.route_group_id
+    assert_equal 3, Route.where(route_group_id: route.reload.route_group_id).count
+  end
+
+  test "a route without a derivable track never forms a family" do
+    route = @user.routes.create!(source: "upload", title: "No gpx yet")
+
+    assert_no_difference -> { RouteGroup.count } do
+      copy = route.deep_copy_for(@user)
+      copy.save!
+    end
+
+    assert_nil route.reload.route_group_id
+  end
+
+  test "review_family_route_ids spans the family or falls back to the route alone" do
+    route = create_parsed_route("Family founder")
+    copy = route.deep_copy_for(@user)
+    copy.save!
+    loner = @user.routes.create!(source: "upload", title: "Loner")
+
+    assert_equal [ route.id, copy.id ].sort, route.review_family_route_ids.sort
+    assert_equal [ copy.id, route.id ].sort, copy.review_family_route_ids.sort
+    assert_equal [ loner.id ], loner.review_family_route_ids
+  end
+
+  test "rating_summary aggregates across the review family" do
+    route = create_parsed_route("Family founder")
+    copy = route.deep_copy_for(@user)
+    copy.save!
+    reviewer = User.create!(valid_user_attributes(email: "reviewer@example.com"))
+    route.route_reviews.create!(user: reviewer, scenery_rating: 5, traffic_rating: 3, surface_rating: 4)
+
+    # The copy shows the original's review in its own aggregates.
+    count, overall, scenery, traffic, surface = copy.rating_summary
+    assert_equal 1, count
+    assert_in_delta 4.0, overall, 0.001
+    assert_in_delta 5.0, scenery, 0.001
+    assert_in_delta 3.0, traffic, 0.001
+    assert_in_delta 4.0, surface, 0.001
+  end
+
+  test "detach_from_review_group_unless_similar keeps a similar track and drops a diverged one" do
+    route = create_parsed_route("Family founder")
+    copy = route.deep_copy_for(@user)
+    copy.save!
+    reference = route.map_geometry["coordinates"]
+
+    # A GPS-jitter-level rewrite (~8 m east) keeps the family...
+    copy.detach_from_review_group_unless_similar(reference.map { |lon, lat| [ lon + 0.0001, lat ] })
+    assert copy.reload.route_group_id.present?
+    # ...a reroute kilometres away leaves it...
+    copy.detach_from_review_group_unless_similar([ [ 9.5, 48.5 ], [ 9.6, 48.6 ] ])
+    assert_nil copy.reload.route_group_id
+    # ...detaching twice is a no-op...
+    copy.detach_from_review_group_unless_similar(reference)
+    assert_nil copy.reload.route_group_id
+    # ...and a degenerate line fails open (never detaches).
+    route.detach_from_review_group_unless_similar([])
+    assert route.reload.route_group_id.present?
+
+    # A group without a stored reference can never be judged — fail open.
+    orphan = @user.routes.create!(source: "upload", title: "Orphan member",
+                                  route_group: RouteGroup.create!(reference_geometry: nil))
+    orphan.detach_from_review_group_unless_similar([ [ 9.5, 48.5 ], [ 9.6, 48.6 ] ])
+    assert orphan.reload.route_group_id.present?
+  end
+
+  test "destroying a route destroys its climbs and reviews" do
+    route = @user.routes.create!(source: "upload", title: "Doomed")
+    other = User.create!(valid_user_attributes(email: "other@example.com"))
+    route.route_climbs.create!(name: "Climb 1", category: "CAT 3", start_distance: 1,
+                               end_distance: 2, length: 1, start_elevation: 100,
+                               peak_elevation: 200, elevation_gain: 100,
+                               average_gradient: 10, maximum_gradient: 12)
+    route.route_reviews.create!(user: other, scenery_rating: 4, traffic_rating: 4, surface_rating: 4)
+
+    assert_difference -> { RouteClimb.count }, -1 do
+      assert_difference -> { RouteReview.count }, -1 do
+        route.destroy
+      end
+    end
+  end
+
   private
+
+  # An uploaded route with its fixture GPX parsed — stats, bounds and the
+  # downsampled map line all in place (the usual review-family founder).
+  def create_parsed_route(title)
+    route = @user.routes.create!(source: "upload", title: title)
+    route.gpx_file.attach(io: File.open(@gpx_path), filename: "exploration.gpx", content_type: "application/gpx+xml")
+    route.parse_gpx!
+    route.reload
+  end
 
   # Minimal GPX document whose single track carries the given elevations,
   # one trackpoint per reading a minute apart along a short line.
@@ -332,6 +546,31 @@ class RouteTest < ActiveSupport::TestCase
       stamp = format("%02d", i)
       <<~POINT.squish
         <trkpt lat="47.37#{stamp}" lon="8.54#{stamp}">
+          <ele>#{ele}</ele>
+          <time>2026-09-09T08:#{stamp}:00Z</time>
+        </trkpt>
+      POINT
+    end.join
+
+    <<~GPX
+      <?xml version="1.0" encoding="UTF-8"?>
+      <gpx version="1.1" creator="explorer-test-suite" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk>
+          <trkseg>
+            #{trackpoints}
+          </trkseg>
+        </trk>
+      </gpx>
+    GPX
+  end
+
+  # Minimal GPX document from explicit [lon, lat, ele] points — the shape
+  # Map::TrackExtractor hands every consumer (climbs included).
+  def gpx_from_points(points)
+    trackpoints = points.each_with_index.map do |(lon, lat, ele), i|
+      stamp = format("%02d", i % 60)
+      <<~POINT.squish
+        <trkpt lat="#{lat}" lon="#{lon}">
           <ele>#{ele}</ele>
           <time>2026-09-09T08:#{stamp}:00Z</time>
         </trkpt>

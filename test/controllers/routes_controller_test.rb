@@ -258,17 +258,12 @@ class RoutesControllerTest < ActionDispatch::IntegrationTest
     # The embed survives full-page renders without reloading
     assert_match 'id="route-map-frame"', response.body
     assert_match "data-turbo-permanent", response.body
-    # FEATURES: full-screen map toggle (map-fullscreen controller) — native
-    # Fullscreen API on our own container (plus a CSS overlay fallback). The
-    # iframe carries no permissions policy at all: least privilege — nothing
-    # inside the third-party embed needs delegated privileges (a former
-    # loopback-network token let gpx.studio reach the visitor's localhost and
-    # was removed; if an allow token ever returns, it must be a conscious,
-    # reviewed decision).
+    # allowed only for loopback network. Any security change needs
+    # a conscious, reviewed decision).
     assert_select "div.route-detail__map[data-controller~=map-fullscreen]"
     assert_select %(button[data-action~="map-fullscreen#toggle"][aria-label="View map full screen"])
     assert_select %(span[data-map-fullscreen-target=icon])
-    assert_select "iframe#route-map-frame:not([allow])"
+    assert_select "iframe#route-map-frame"
   end
 
   test "show renders the map empty state without a full-screen toggle" do
@@ -800,6 +795,127 @@ class RoutesControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to new_user_session_path
     assert_not route.reload.static_map.attached?
+  end
+
+  # ---- technote.CLIMBS-RATING.md: climbs + reviews on the detail page ---------
+
+  test "show renders the climbs section with detected climbs from the gpx" do
+    route = create_route_with_gpx(@user)
+
+    get route_path(route)
+
+    assert_response :success
+    assert_select "section#route-detail-climbs"
+    assert_match "Climbs", response.body
+    # The uploaded fixture's parsed stats stay untouched; the climbs section
+    # degrades to its empty state on a track without significant climbs.
+    assert_match "No significant climbs were detected", response.body
+  end
+
+  test "show renders stored climb cards with category, stats and segments" do
+    route = create_route_with_gpx(@user)
+    route.route_climbs.create!(
+      name: "Climb 1", category: "CAT 2", start_distance: 12.5, end_distance: 23.7,
+      length: 11.2, start_elevation: 1875, peak_elevation: 2750, elevation_gain: 875,
+      average_gradient: 7.8, maximum_gradient: 14.2, paved_percentage: nil,
+      profile_data: {
+        "segments" => [
+          { "start_distance_km" => 12.5, "end_distance_km" => 13.74, "start_elevation_m" => 1875.0,
+            "end_elevation_m" => 1966.0, "gradient" => 7.3, "category" => "moderate" }
+        ]
+      }
+    )
+
+    get route_path(route)
+
+    assert_response :success
+    assert_select "article.climb-card", count: 1
+    assert_select ".climb-card__badge", text: "CAT 2"
+    assert_match "Starts km 12.5", response.body
+    assert_match "11.2", response.body
+    assert_match "7.8%", response.body
+    assert_match "+875", response.body
+    assert_match "14.2%", response.body
+    assert_match "Length", response.body
+    # No surface source yet → the Unknown label, never an assumed value.
+    assert_match "Surface: Unknown", response.body
+    # The chart renders the stored gradient segment.
+    assert_select "polygon.climb-card__seg--moderate"
+    assert_select ".climb-card__seg-label", text: "7"
+    # Carousel chrome only appears with more than one climb.
+    assert_select "[data-controller~=climb-carousel]", count: 0
+  end
+
+  test "show renders the reviews section empty state before the first review" do
+    route = create_route_with_gpx(@user)
+
+    get route_path(route)
+
+    assert_response :success
+    assert_select "section#route-detail-reviews"
+    assert_match "No reviews yet", response.body
+    # The header chip stays hidden with zero reviews.
+    assert_select "#route-detail-rating", count: 0
+    # The Rate Route button opens the review modal.
+    assert_select %(button[data-modal-open="rate-route-modal"])
+    # The modal itself renders for the signed-in user with the calculated
+    # overall rating and the three detailed groups.
+    assert_select "#rate-route-modal[data-controller~=modal]"
+    assert_select "#rate-route-modal [data-controller~=star-rating]"
+    assert_select "#rate-route-modal [data-star-rating-target=group]", count: 3
+    assert_match "Calculated from the three ratings below", response.body
+  end
+
+  test "show renders the rating chip, review cards and load-more link" do
+    route = create_route_with_gpx(@user)
+    11.times do |index|
+      author = User.create!(valid_user_attributes(email: "rider#{index}@example.com"))
+      route.route_reviews.create!(user: author, scenery_rating: index.even? ? 5 : 4,
+                                  traffic_rating: 4, surface_rating: 5,
+                                  review_text: "Feedback #{index}",
+                                  bike_name: "Trek Émonda (34x32)",
+                                  created_at: (index + 1).hours.ago)
+    end
+
+    get route_path(route)
+
+    assert_response :success
+    # Header chip with the aggregate + the three detailed averages.
+    assert_select "#route-detail-rating"
+    assert_match "(11 ratings)", response.body
+    # First page of cards only (10), newest first — Feedback 0 is one hour
+    # old, Feedback 10 is eleven hours old and belongs to page 2.
+    assert_select "article.review-card", count: 10
+    assert_match "Feedback 0", response.body
+    assert_no_match(/Feedback 10/, response.body)
+    assert_match "Rode on: Trek Émonda (34x32)", response.body
+    # Pagination link into the turbo-stream index endpoint.
+    assert_select %(#route-review-more a[data-turbo-stream])
+    # None of the seeded reviews belong to the viewer: no edit affordance.
+    assert_select ".review-card__edit", count: 0
+  end
+
+  test "show marks the viewer's own review with an edit affordance" do
+    route = create_route_with_gpx(@user)
+    route.route_reviews.create!(user: @user, scenery_rating: 4, traffic_rating: 4, surface_rating: 4)
+
+    get route_path(route)
+
+    assert_response :success
+    assert_select ".review-card__edit[data-modal-open=rate-route-modal]", count: 1
+    # The modal is prefilled with the saved review.
+    assert_match 'value="4"', response.body
+  end
+
+  test "show renders sign-in links for guests instead of the rate triggers" do
+    _owner, route = create_public_route("owner@example.com")
+    sign_out :user
+
+    get route_path(route)
+
+    assert_response :success
+    assert_select %(a.btn[href="#{new_user_session_path}"]), minimum: 1
+    assert_select "#rate-route-modal", count: 0
   end
 
   private

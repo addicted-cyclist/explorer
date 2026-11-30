@@ -1,0 +1,13 @@
+<%# technote.CLIMBS-RATING.md §2.3 — after a review submit: refresh the
+    Reviews section and the header rating chip, then re-render the modal —
+    closed when the save succeeded (the fresh node carries the saved review
+    for future edits), open with the errors on a 422 so the user can
+    correct it in place (force_open keeps the is-open state server-side). %>
+<% if @review.persisted? %>
+  <%= turbo_stream.replace "route-detail-reviews", partial: "routes/detail_reviews" %>
+  <%= turbo_stream.replace "route-detail-rating", partial: "routes/rating_chip" %>
+  <%= turbo_stream.replace "rate-route-modal", partial: "routes/rate_modal", locals: { review: @review } %>
+<% else %>
+  <%= turbo_stream.replace "rate-route-modal", partial: "routes/rate_modal",
+                           locals: { review: @review, force_open: true } %>
+<% end %>

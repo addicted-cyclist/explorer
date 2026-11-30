@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_11_25_090000) do
+ActiveRecord::Schema[7.2].define(version: 2026_11_29_090000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -71,6 +71,32 @@ ActiveRecord::Schema[7.2].define(version: 2026_11_25_090000) do
     t.check_constraint "user_id <> friend_id", name: "friendships_not_self"
   end
 
+  create_table "route_climbs", force: :cascade do |t|
+    t.bigint "route_id", null: false
+    t.string "name"
+    t.string "category"
+    t.decimal "start_distance", precision: 8, scale: 2
+    t.decimal "end_distance", precision: 8, scale: 2
+    t.decimal "length", precision: 8, scale: 2
+    t.decimal "start_elevation", precision: 7, scale: 1
+    t.decimal "peak_elevation", precision: 7, scale: 1
+    t.decimal "elevation_gain", precision: 7, scale: 1
+    t.decimal "average_gradient", precision: 5, scale: 2
+    t.decimal "maximum_gradient", precision: 5, scale: 2
+    t.decimal "paved_percentage", precision: 5, scale: 1
+    t.jsonb "profile_data"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["route_id", "start_distance"], name: "index_route_climbs_on_route_id_and_start_distance"
+    t.index ["route_id"], name: "index_route_climbs_on_route_id"
+  end
+
+  create_table "route_groups", force: :cascade do |t|
+    t.jsonb "reference_geometry"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+  end
+
   create_table "route_pois", force: :cascade do |t|
     t.bigint "route_id", null: false
     t.bigint "routing_waypoint_id"
@@ -83,6 +109,22 @@ ActiveRecord::Schema[7.2].define(version: 2026_11_25_090000) do
     t.datetime "updated_at", null: false
     t.index ["route_id"], name: "index_route_pois_on_route_id"
     t.index ["routing_waypoint_id"], name: "index_route_pois_on_routing_waypoint_id"
+  end
+
+  create_table "route_reviews", force: :cascade do |t|
+    t.bigint "route_id", null: false
+    t.bigint "user_id", null: false
+    t.integer "scenery_rating", null: false
+    t.integer "traffic_rating", null: false
+    t.integer "surface_rating", null: false
+    t.text "review_text"
+    t.string "bike_name"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["route_id", "user_id"], name: "index_route_reviews_on_route_id_and_user_id", unique: true
+    t.index ["route_id"], name: "index_route_reviews_on_route_id"
+    t.index ["user_id"], name: "index_route_reviews_on_user_id"
+    t.check_constraint "scenery_rating >= 1 AND scenery_rating <= 5 AND traffic_rating >= 1 AND traffic_rating <= 5 AND surface_rating >= 1 AND surface_rating <= 5", name: "route_reviews_ratings_range"
   end
 
   create_table "routes", force: :cascade do |t|
@@ -109,6 +151,8 @@ ActiveRecord::Schema[7.2].define(version: 2026_11_25_090000) do
     t.jsonb "map_geometry"
     t.string "routing_profile"
     t.jsonb "planner_geometry"
+    t.bigint "route_group_id"
+    t.index ["route_group_id"], name: "index_routes_on_route_group_id"
     t.index ["user_id"], name: "index_routes_on_user_id"
   end
 
@@ -157,8 +201,12 @@ ActiveRecord::Schema[7.2].define(version: 2026_11_25_090000) do
   add_foreign_key "calendar_entries", "users"
   add_foreign_key "friendships", "users"
   add_foreign_key "friendships", "users", column: "friend_id"
+  add_foreign_key "route_climbs", "routes"
   add_foreign_key "route_pois", "routes"
   add_foreign_key "route_pois", "routing_waypoints", on_delete: :nullify
+  add_foreign_key "route_reviews", "routes"
+  add_foreign_key "route_reviews", "users"
+  add_foreign_key "routes", "route_groups"
   add_foreign_key "routes", "users"
   add_foreign_key "routing_waypoints", "routes"
 end

@@ -33,11 +33,13 @@ class GpxFilesController < ApplicationController
 
   private
 
-  # CORS grant + Private Network Access permission. The headers ride on both
-  # the OPTIONS preflight and the actual response (Safari enforces on the
-  # response without preflighting). "Private-Network" is the original Chrome
-  # header name; "Local-Network" is its newer Local Network Access naming —
-  # sending both keeps old and new Chrome happy.
+  # CORS grant for the gpx.studio embed's fetch. The headers ride on both the
+  # OPTIONS preflight and the actual response (Safari enforces on the response
+  # without preflighting). Chrome's Local Network Access (142+) additionally
+  # gates the loopback fetch behind a browser permission for gpx.studio —
+  # granted via the prompt or chrome://settings/content/localNetworkAccess,
+  # usable by the embed only through the dev-only loopback-network delegation
+  # in _detail_map.html.erb. No server header can grant that permission.
   def set_cors_headers
     response.set_header("Access-Control-Allow-Origin", "https://gpx.studio")
     response.set_header("Access-Control-Allow-Methods", "GET, OPTIONS")

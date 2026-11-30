@@ -138,6 +138,38 @@ class Planner::RouteSaverTest < ActiveSupport::TestCase
     assert_not_equal old_waypoint_id, edited.routing_waypoints.first.id
   end
 
+  test "editing keeps the rider's pace — moving time scales with the length" do
+    # First save of a fresh drawing: no rider pace exists yet, so the
+    # BRouter estimate seeds the moving time.
+    route = Planner::RouteSaver.call(user: @user, route: nil, state: valid_state)
+    assert_equal 600, route.duration
+
+    # The rider's own time (GPX-measured or set via the detail page's
+    # pace/duration editor): 100 km in 5 h = 20 km/h.
+    route.update!(distance: 100.0, duration: 18_000)
+    pace = route.moving_pace
+
+    # An edit that redraws the track longer must keep that pace and scale
+    # the moving time — never fall back to BRouter's guess (90 s here).
+    longer = valid_state(
+      "waypoints" => [ { "lat" => 49.4100, "lon" => 8.7100 }, { "lat" => 49.4300, "lon" => 8.7300 } ],
+      "segments" => [ { "points" => [ [ 8.7100, 49.4100, 110.0 ], [ 8.7300, 49.4300, 150.0 ] ], "time_s" => 90 } ]
+    )
+    edited = Planner::RouteSaver.call(user: @user, route: route, state: longer)
+
+    assert_equal (18_000 * edited.distance / 100.0).round, edited.duration
+    assert_in_delta pace, edited.moving_pace, 0.05
+  end
+
+  test "editing a route without a duration seeds the moving time from BRouter" do
+    route = Planner::RouteSaver.call(user: @user, route: nil, state: valid_state)
+    route.update_columns(duration: nil) # e.g. a GPX without usable timestamps
+
+    edited = Planner::RouteSaver.call(user: @user, route: route, state: valid_state)
+
+    assert_equal 600, edited.duration
+  end
+
   test "garbage never crashes the saver — it becomes validation errors" do
     assert_raises(Planner::RouteSaver::ValidationError) do
       Planner::RouteSaver.call(user: @user, route: nil, state: valid_state("waypoints" => [ { "lat" => 49.41, "lon" => 8.71 } ]))
@@ -156,5 +188,34 @@ class Planner::RouteSaverTest < ActiveSupport::TestCase
     route = Planner::RouteSaver.call(user: @user, route: nil, state: state)
 
     assert_nil route.pois.first.external_url
+  end
+
+  # ---- review families (Map::TrackSimilarity membership re-check) ------------
+
+  test "saving a family member with a rerouted track detaches it from the review family" do
+    route = Planner::RouteSaver.call(user: @user, route: nil, state: valid_state)
+    copy = route.deep_copy_for(@user)
+    copy.save!
+    group_id = route.reload.route_group_id
+    assert_not_nil group_id
+
+    # The same shape shifted ~22 m south stays within the tolerance: the
+    # route keeps its family (and its shared reviews).
+    similar_state = valid_state(
+      "waypoints" => [ { "lat" => 49.4098, "lon" => 8.7100 }, { "lat" => 49.4198, "lon" => 8.7200 } ],
+      "segments" => [ { "points" => [ [ 8.7100, 49.4098, 110.0 ], [ 8.7200, 49.4198, 130.0 ] ], "time_s" => 600 } ]
+    )
+    Planner::RouteSaver.call(user: @user, route: route, state: similar_state)
+    assert_equal group_id, route.reload.route_group_id
+
+    # A reroute ~1.1 km north is a different ride: the route detaches while
+    # the copy keeps the family (and its founding reference) on its own.
+    diverged_state = valid_state(
+      "waypoints" => [ { "lat" => 49.4200, "lon" => 8.7100 }, { "lat" => 49.4300, "lon" => 8.7200 } ],
+      "segments" => [ { "points" => [ [ 8.7100, 49.4200, 110.0 ], [ 8.7200, 49.4300, 130.0 ] ], "time_s" => 600 } ]
+    )
+    Planner::RouteSaver.call(user: @user, route: route, state: diverged_state)
+    assert_nil route.reload.route_group_id
+    assert_equal group_id, copy.reload.route_group_id
   end
 end

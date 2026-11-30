@@ -1,5 +1,8 @@
 class Route < ApplicationRecord
   belongs_to :user
+  # This route's review family (nil: never copied, or its track diverged
+  # from the family's founding ride) — see RouteGroup.
+  belongs_to :route_group, optional: true
 
   has_one_attached :gpx_file
   # Thumbnail: a real map crop with the route drawn on it, rendered by the
@@ -15,6 +18,11 @@ class Route < ApplicationRecord
   # POIs stay two SEPARATE collections, each destroyed with the route.
   has_many :routing_waypoints, -> { order(:position) }, dependent: :destroy, inverse_of: :route
   has_many :pois, class_name: "RoutePoi", dependent: :destroy, inverse_of: :route
+  # technote.CLIMBS-RATING.md: detected climbs (backend-computed, rewritten
+  # whenever the GPX track changes; read back hardest-first via by_severity)
+  # and rider reviews (one per user per route). Both die with the route.
+  has_many :route_climbs, -> { by_severity }, dependent: :destroy, inverse_of: :route
+  has_many :route_reviews, dependent: :destroy
 
   # Difficulty label shown as the primary badge on library cards
   TIERS = %w[Easy Moderate Hard Alpine].freeze
@@ -230,7 +238,48 @@ class Route < ApplicationRecord
       end
 
       copy_planner_collections(copy)
+      # The copy's GPX bytes are identical, so its detected climbs are too:
+      # plain attribute row copies keep the copy fully rendered without
+      # re-running detection over the blob (technote.CLIMBS-RATING.md).
+      route_climbs.each do |climb|
+        copy.route_climbs.build(climb.attributes.except("id", "route_id", "created_at", "updated_at"))
+      end
+
+      enroll_in_review_group(copy)
     end
+  end
+
+  # ---- Review family (saved copies of one ride share their reviews) --------
+
+  # Ids of the routes whose reviews this route shows: its review family —
+  # the routes enrolled in the same RouteGroup (the original plus every
+  # saved copy whose track never diverged) — or just itself when the route
+  # has none. Controllers build review lists, aggregates and the rate
+  # modal's prefill on it (one indexed query).
+  def review_family_route_ids
+    route_group_id ? self.class.where(route_group_id: route_group_id).ids : [ id ]
+  end
+
+  # Membership re-check when this route's track is rewritten (the Route
+  # Planner's save is the only track-changing write on an existing route):
+  # the route leaves its review family once the new line drops below the
+  # similarity coefficient of the family's founding track, and its own
+  # reviews stop flowing to the family and vice versa. A line that cannot
+  # be judged (degenerate input, a group without a reference) never
+  # detaches — fail-open, the same as a family-less route keeping its
+  # reviews.
+  def detach_from_review_group_unless_similar(line)
+    return if route_group_id.nil?
+
+    reference = route_group&.reference_geometry&.dig("coordinates")
+    return if reference.blank? || line.blank?
+    return if Map::TrackSimilarity.similar?(reference, line)
+
+    # Persist right away (update_column: metadata-only — no validations, no
+    # updated_at bump): the planner saver calls this inside its own
+    # transaction, and standalone callers get a durable detach without
+    # having to remember a save.
+    update_column(:route_group_id, nil)
   end
 
   # Average speed in km/h implied by distance and moving time. Derived on the
@@ -295,9 +344,46 @@ class Route < ApplicationRecord
       # and nothing ever reads map_geometry back into them.
       self.map_geometry = Map::TrackGeometry.build(points)
 
+      # technote.CLIMBS-RATING.md §3.5: climbs are detected when the track
+      # enters/changes — never on page requests. points are already in hand.
+      replace_climbs_from(points)
+
       self.title ||= gpx.name.presence || self.title.presence || gpx_file.filename&.base.presence || "Untitled Route"
       save!
     end
+  end
+
+  # ---- Climbs & reviews (technote.CLIMBS-RATING.md) ------------------------
+
+  # Re-run climb detection over +points+ ([lon, lat, ele] triplets) and
+  # replace this route's climb rows wholesale. Called from parse_gpx!
+  # (uploads/imports) and the Route Planner's saver — in both, the caller
+  # saves the route right after, which persists the built rows; that also
+  # keeps a brand-new (unsaved) route working. A track without usable
+  # elevations clears the rows — no stale climbs may outlive their source.
+  def replace_climbs_from(points)
+    climbs = Climbs::Detector.detect(points)
+    route_climbs.destroy_all if persisted?
+    climbs.each { |attributes| route_climbs.build(attributes) }
+  rescue Climbs::Detector::Error => e
+    # Detection must never fail an upload: log and leave the previous
+    # rows (or none) in place — identical degradation to a failed map parse.
+    Rails.logger.warn("Climb detection failed for route #{id}: #{e.class}: #{e.message}")
+  end
+
+  # Aggregate rating summary in one SQL round trip: [count, avg_overall,
+  # avg_scenery, avg_traffic, avg_surface] — the detail page's header chip
+  # and the reviews summary. Reviews are family-wide
+  # (#review_family_route_ids): the original and its saved copies share one
+  # set of aggregates. Averages are nil with no reviews.
+  def rating_summary
+    RouteReview.where(route_id: review_family_route_ids).pick(
+      Arel.sql("COUNT(*)"),
+      Arel.sql("AVG((scenery_rating + traffic_rating + surface_rating) / 3.0)"),
+      Arel.sql("AVG(scenery_rating)"),
+      Arel.sql("AVG(traffic_rating)"),
+      Arel.sql("AVG(surface_rating)")
+    )
   end
 
   # All usable trackpoints as [lon, lat, ele] triplets read fresh from the
@@ -345,6 +431,51 @@ class Route < ApplicationRecord
     return if coords.blank?
 
     assign_attributes(Route.map_bounds_from(coords))
+  end
+
+  # Enroll +copy+ in this route's review family: the GPX bytes are copied
+  # byte-for-byte, so the copy is similar by construction. The family's
+  # founding track is materialized lazily — the first copy creates the
+  # RouteGroup (reference = this route's stored line) and enrolls this
+  # route as its founding member. A route whose track line cannot be
+  # derived (no map geometry, no parseable GPX) never forms a family and
+  # keeps strictly per-route reviews.
+  def enroll_in_review_group(copy)
+    group = route_group || create_review_group!
+    return if group.nil?
+
+    copy.route_group = group
+  end
+
+  # Create this route's review group with its current line as the founding
+  # reference, enrolling this route as the founding member. update_column
+  # (not update!): a metadata-only write with no validations to run that
+  # must not bump updated_at (library-card fragment caches key on it).
+  def create_review_group!
+    return if new_record?
+
+    line = review_group_reference_line
+    return if line.blank?
+
+    group = RouteGroup.create!(reference_geometry: { "coordinates" => line })
+    self.route_group_id = group.id
+    update_column(:route_group_id, group.id)
+    group
+  end
+
+  # The founding track for a new review group: the stored map line, derived
+  # fresh from the GPX when the route predates the geometry columns. Never
+  # raises: a family that cannot be founded simply does not exist — the
+  # same graceful degradation as the map geometry self-heal.
+  def review_group_reference_line
+    geometry = map_geometry
+    return geometry["coordinates"] if geometry.is_a?(Hash) && geometry["coordinates"].present?
+    return [] unless gpx_file.attached?
+
+    Map::TrackGeometry.build(track_coordinates)["coordinates"].to_a
+  rescue StandardError => e
+    Rails.logger.warn("Review group reference derivation failed for route #{id}: #{e.class}: #{e.message}")
+    []
   end
 
   # Deep-copy the Route Planner collections (technote.ROUTE-DRAW.md §9) onto

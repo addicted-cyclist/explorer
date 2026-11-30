@@ -1,0 +1,44 @@
+<%# technote.CLIMBS-RATING.md §4.3 — one review card: author (avatar,
+    name, date), overall rating with stars, the three detailed ratings,
+    optional written feedback and the bike used. The author gets an Edit
+    affordance opening the same (prefilled) modal — §4.4. %>
+<article class="review-card">
+  <div class="review-card__head">
+    <div class="review-card__user">
+      <span class="review-card__avatar"><%= user_avatar(review.user) %></span>
+      <div class="review-card__id">
+        <span class="review-card__name t-title-md c-primary"><%= review.user.name %></span>
+        <span class="review-card__meta t-code-sm c-secondary">
+          Reviewed on <%= format_review_date(review) %>
+          <% if review.bike_name.present? %>
+            &bull; Rode on: <%= review.bike_name %>
+          <% end %>
+        </span>
+      </div>
+    </div>
+    <div class="review-card__overall">
+      <span class="review-card__stars"><%= rating_stars(review.overall_rating_rounded.to_f) %></span>
+      <span class="review-card__overall t-label-md c-primary"><%= format_rating(review.overall_rating_rounded) %></span>
+      <% if user_signed_in? && review.user_id == current_user.id %>
+        <button type="button" class="review-card__edit" data-modal-open="rate-route-modal"
+                aria-label="Edit your review" title="Edit your review">
+          <span class="material-symbols-outlined ms-16">edit</span>
+        </button>
+      <% end %>
+    </div>
+  </div>
+
+  <div class="review-card__subratings">
+    <% { "Scenery" => review.scenery_rating, "Traffic" => review.traffic_rating,
+         "Surface" => review.surface_rating }.each do |label, value| %>
+      <span class="review-card__pill">
+        <span class="review-card__pill-label t-label-sm c-secondary"><%= label %></span>
+        <strong class="review-card__pill-value t-code-sm c-primary"><%= format_rating(value) %></strong>
+      </span>
+    <% end %>
+  </div>
+
+  <% if review.review_text.present? %>
+    <p class="review-card__text t-body-md c-secondary"><%= review.review_text %></p>
+  <% end %>
+</article>

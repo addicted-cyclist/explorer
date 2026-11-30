@@ -133,9 +133,7 @@
       <div class="account__section-head">
         <h2 class="t-headline-sm c-primary" id="account-sharing-title">Sharing &amp; Privacy</h2>
         <p class="t-body-md c-secondary">
-          When on, anyone with the link can view a read-only copy of the week you
-          are sharing — no account needed. Route details and your route library
-          stay private.
+          When on, anyone with the link can view your public calendar — no account needed.
         </p>
       </div>
 
@@ -148,7 +146,7 @@
                 aria: { label: "Make my calendar public" } %>
           <span class="account__switch-track" aria-hidden="true"><span class="account__switch-thumb"></span></span>
           <span class="t-body-md account__switch-text c-primary">
-            <%= current_user.calendar_public? ? "Public — visible via share link" : "Private — only friends can view" %>
+            Public calendar
           </span>
         </label>
         <%# No-JS fallback: auto-submit needs JS, so offer an explicit Save. %>

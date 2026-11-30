@@ -1,0 +1,120 @@
+<%# technote.CLIMBS-RATING.md §2 — the Rate & Review modal. Opened by the
+    header's "Rate Route" button and the reviews section's "Write a Review"
+    (data-modal-open). The overall rating is a calculated, read-only value
+    (mean of the three detailed ratings, kept live by the star-rating
+    controller); the form posts to create (upsert) or update when the user
+    already has a review. Re-rendered by route_reviews/save.turbo_stream.erb
+    after submit: closed on success, open with errors on 422 (force_open). %>
+<% review = local_assigns.key?(:review) ? local_assigns[:review] : @user_review %>
+<% review ||= RouteReview.new %>
+<% force_open = local_assigns[:force_open] %>
+<div class="modal rate-modal<%= " is-open" if force_open %>" id="rate-route-modal" role="dialog"
+     aria-modal="true" aria-labelledby="rate-modal-title"
+     aria-hidden="<%= force_open ? "false" : "true" %>"
+     data-controller="modal" data-modal-id="rate-route-modal">
+  <div class="modal__backdrop" data-action="click->modal#close" aria-hidden="true"></div>
+  <div class="modal__card rate-modal__card">
+    <header class="rate-modal__head">
+      <div class="rate-modal__heading">
+        <span class="material-symbols-outlined rate-modal__head-icon ms-20">rate_review</span>
+        <div>
+          <h2 class="rate-modal__title t-headline-sm c-primary" id="rate-modal-title">Rate &amp; Review Route</h2>
+          <p class="rate-modal__route t-body-sm c-secondary"><%= @route.title %></p>
+        </div>
+      </div>
+      <button type="button" class="rate-modal__close" data-action="modal#close" aria-label="Close dialog">
+        <span class="material-symbols-outlined ms-20">close</span>
+      </button>
+    </header>
+
+    <% if user_signed_in? %>
+      <%= form_with model: review,
+                    url: review.persisted? ? route_route_review_path(@route, review) : route_route_reviews_path(@route),
+                    class: "rate-modal__form",
+                    data: { controller: "star-rating" } do |f| %>
+        <% if review.errors.any? %>
+          <div class="rate-modal__errors">
+            <span class="material-symbols-outlined ms-16">error</span>
+            <span><%= review.errors.full_messages.to_sentence %></span>
+          </div>
+        <% end %>
+
+        <%# Overall — calculated from the three detailed ratings, never
+            directly editable (technote §2.2). %>
+        <div class="rate-modal__overall">
+          <div class="rate-modal__overall-copy">
+            <span class="rate-modal__overall-label t-label-md c-primary">
+              <span class="material-symbols-outlined rate-modal__overall-glyph ms-18">grade</span>
+              Overall Experience
+            </span>
+            <span class="t-body-sm c-secondary">Calculated from the three ratings below</span>
+          </div>
+          <div class="rate-modal__overall-value">
+            <span class="rate-modal__overall-stars"
+                  data-star-rating-target="overallStars"><%= rating_stars(review.overall_rating_rounded.to_f) %></span>
+            <span class="rate-modal__overall-score t-headline-sm c-primary"
+                  data-star-rating-target="overallValue"><%= format_rating(review.overall_rating_rounded) %></span>
+          </div>
+        </div>
+
+        <%# The three required 1–5 detailed ratings (technote §2.2). %>
+        <div class="rate-modal__groups">
+          <% rating_groups = {
+               scenery_rating: [ "landscape", "Scenery &amp; Views".html_safe, "rate-modal__group-icon--scenery" ],
+               traffic_rating: [ "traffic", "Traffic Level", "rate-modal__group-icon--traffic" ],
+               surface_rating: [ "tune", "Surface Quality", "rate-modal__group-icon--surface" ]
+             } %>
+          <% rating_groups.each do |field, (icon, label, icon_class)| %>
+            <div class="rate-modal__group" data-star-rating-target="group">
+              <span class="rate-modal__group-label t-label-md c-primary">
+                <span class="material-symbols-outlined <%= icon_class %> ms-17"><%= icon %></span>
+                <%= label %>
+              </span>
+              <div class="rate-modal__group-control">
+                <div class="rate-modal__stars" role="radiogroup" aria-label="<%= strip_tags(label) %> rating">
+                  <% (1..5).each do |value| %>
+                    <button type="button" class="rate-modal__star" data-value="<%= value %>"
+                            data-action="star-rating#pick" role="radio"
+                            aria-label="<%= value %> star#{'s' if value > 1}">
+                      <span class="material-symbols-outlined ms-22">star</span>
+                    </button>
+                  <% end %>
+                </div>
+                <span class="rate-modal__score t-code-sm c-secondary"
+                      data-star-rating-target="score"><%= review.public_send(field).present? ? "#{review.public_send(field)}.0 / 5.0" : "Not rated" %></span>
+              </div>
+              <%= f.hidden_field field, data: { star_rating_target: "input" } %>
+            </div>
+          <% end %>
+        </div>
+
+        <div class="rate-modal__field">
+          <%= f.label :review_text, "Text review (optional)", class: "field-label" %>
+          <%= f.text_area :review_text, rows: 4, class: "input input--textarea", maxlength: RouteReview::MAX_TEXT_LENGTH,
+                          placeholder: "Share advice on water refilling stops, weather at the summits, gearing, descent warnings…" %>
+        </div>
+
+        <div class="rate-modal__field">
+          <%= f.label :bike_name, "Bike model &amp; gearing (optional)".html_safe, class: "field-label" %>
+          <div class="rate-modal__bike">
+            <span class="material-symbols-outlined rate-modal__bike-icon ms-17">pedal_bike</span>
+            <%= f.text_field :bike_name, class: "input", maxlength: RouteReview::MAX_BIKE_LENGTH,
+                             placeholder: "e.g. Cannondale SuperSix EVO (34-28)" %>
+          </div>
+        </div>
+
+        <footer class="rate-modal__actions">
+          <button type="button" class="btn btn--secondary" data-action="modal#close">Cancel</button>
+          <%= f.submit "Submit Review", class: "btn btn--primary" %>
+        </footer>
+      <% end %>
+    <% else %>
+      <%# Defensive: the triggers already bounce guests to sign-in; this
+          body only renders if the modal is force-opened server-side. %>
+      <div class="rate-modal__signin">
+        <p class="t-body-md c-secondary">Sign in to rate this route.</p>
+        <%= link_to "Sign in", new_user_session_path, class: "btn btn--primary" %>
+      </div>
+    <% end %>
+  </div>
+</div>

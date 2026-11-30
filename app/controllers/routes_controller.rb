@@ -58,6 +58,21 @@ class RoutesController < ApplicationController
       if @is_owner
         CalendarEntry.tracked_by_route(@route, current_user)
       end
+    # technote.CLIMBS-RATING.md — climbs were detected at GPX-parse time
+    # and live in their own table; the page only reads (hardest first —
+    # HC → CAT 2 → CAT 3 → CAT 4 — the association's by_severity scope).
+    @route_climbs = @route.route_climbs
+    # Reviews: first page of the list (newest first) + the aggregates for
+    # the header chip and the section summary, both one SQL round trip.
+    # Reviews are family-wide: the original and every saved copy still
+    # similar to it show the same list (Route#review_family_route_ids).
+    family_route_ids = @route.review_family_route_ids
+    @reviews = RouteReview.where(route_id: family_route_ids)
+                          .includes(user: { avatar_attachment: :blob })
+                          .order(created_at: :desc)
+                          .limit(RouteReviewsController::PER_PAGE + 1)
+    @rating_summary = @route.rating_summary
+    @user_review = RouteReview.find_by(user: current_user, route_id: family_route_ids) if user_signed_in?
   end
 
   def edit
