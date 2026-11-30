@@ -567,8 +567,13 @@ export class RoutePlanner {
     });
     this.syncWaypointMarkers();
     this.syncPoiMarkers();
-    this.renderWaypointList();
-    this.renderStats();
+    // renderAll rebuilds the map source from the spliced segments: dropping a
+    // segment that never recalculates (first/last RW of a linear route
+    // schedule nothing) must erase its line from the map NOW — waiting for a
+    // recalc response that never comes leaves the deleted segment painted
+    // until the next waypoint placement. Also refreshes the profile chart,
+    // which otherwise keeps the removed segment's elevation.
+    this.renderAll();
     const indexes = new Set();
     if (index > 0 && index < last) indexes.add(index - 1);
     if (this.loop && (index === 0 || wasLast))
