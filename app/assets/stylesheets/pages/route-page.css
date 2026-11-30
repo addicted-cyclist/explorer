@@ -577,6 +577,11 @@ body.has-open-map {
   gap: var(--space-md);
   overflow-x: auto;
   scroll-snap-type: x mandatory;
+  /* Snap against the content edge, not the padding-box edge: the inline
+     padding stays visible at every snapped position (and at rest), and the
+     snap grid sits on exact card-slot multiples for the drag re-snap. */
+
+  scroll-padding-inline: var(--space-lg);
   scrollbar-width: none;
   margin-inline: calc(-1 * var(--space-lg));
   padding-inline: var(--space-lg);
@@ -585,6 +590,22 @@ body.has-open-map {
 
 .climbs__track::-webkit-scrollbar {
   display: none;
+}
+
+/* Mouse drag-to-swipe: grab affordance only on fine pointers while the track
+   actually overflows (class toggled by the controller). While a drag is live,
+   mandatory snap is suspended so the track can follow the pointer freely —
+   the controller re-snaps to the nearest card on release. */
+@media (pointer: fine) {
+  .climbs__track--draggable {
+    cursor: grab;
+  }
+}
+
+.climbs__track--dragging {
+  scroll-snap-type: none;
+  cursor: grabbing;
+  user-select: none;
 }
 
 .climbs__empty {
