@@ -19,9 +19,9 @@ class Route < ApplicationRecord
   has_many :routing_waypoints, -> { order(:position) }, dependent: :destroy, inverse_of: :route
   has_many :pois, class_name: "RoutePoi", dependent: :destroy, inverse_of: :route
   # technote.CLIMBS-RATING.md: detected climbs (backend-computed, rewritten
-  # whenever the GPX track changes) and rider reviews (one per user per
-  # route). Both die with the route.
-  has_many :route_climbs, -> { order(:start_distance) }, dependent: :destroy, inverse_of: :route
+  # whenever the GPX track changes; read back hardest-first via by_severity)
+  # and rider reviews (one per user per route). Both die with the route.
+  has_many :route_climbs, -> { by_severity }, dependent: :destroy, inverse_of: :route
   has_many :route_reviews, dependent: :destroy
 
   # Difficulty label shown as the primary badge on library cards

@@ -22,6 +22,25 @@ class RouteClimb < ApplicationRecord
     [ "CAT 3", 200.0 ]
   ].freeze
 
+  # SQL severity rank for the display order: HC (hardest) first, then
+  # CAT 2, CAT 3, CAT 4 — anything else (blank legacy values) ranks with
+  # CAT 4. Constant string with no user input, so Arel.sql is safe.
+  CATEGORY_SEVERITY_SQL = <<~SQL.squish
+    CASE route_climbs.category
+         WHEN 'HC' THEN 0
+         WHEN 'CAT 2' THEN 1
+         WHEN 'CAT 3' THEN 2
+         ELSE 3
+    END
+  SQL
+
+  # Detail-carousel order (Route#route_climbs reads through this): hardest
+  # climb first (HC → CAT 2 → CAT 3 → CAT 4), start position along the
+  # route breaking ties within a category.
+  scope :by_severity, -> {
+    order(Arel.sql(CATEGORY_SEVERITY_SQL), arel_table[:start_distance].asc)
+  }
+
   # profile_data JSON keys: { "segments" => [{ "start_distance_km" =>
   # ..., "end_distance_km" => ..., "start_elevation_m" => ...,
   # "end_elevation_m" => ..., "gradient" => ..., "category" => ... }] }

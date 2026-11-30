@@ -354,6 +354,25 @@ class RouteTest < ActiveSupport::TestCase
     assert_nil climb.paved_percentage
   end
 
+  test "route_climbs read back hardest first (HC → CAT 2 → CAT 3 → CAT 4)" do
+    route = @user.routes.create!(source: "upload", title: "Grand")
+    add_climb = lambda do |name, category, start|
+      route.route_climbs.create!(name: name, category: category, start_distance: start,
+                                 end_distance: start + 1, length: 1, start_elevation: 100,
+                                 peak_elevation: 200, elevation_gain: 100,
+                                 average_gradient: 8, maximum_gradient: 10)
+    end
+    add_climb.call("Climb 1", "CAT 3", 1.0)
+    add_climb.call("Climb 2", "CAT 4", 2.0)
+    add_climb.call("Climb 3", "HC", 3.0)
+    add_climb.call("Climb 4", "CAT 2", 4.0)
+    add_climb.call("Climb 5", "HC", 5.0) # ties with Climb 3 → earlier start first
+
+    climbs = route.route_climbs.reload
+    assert_equal [ "HC", "HC", "CAT 2", "CAT 3", "CAT 4" ], climbs.map(&:category)
+    assert_equal [ "Climb 3", "Climb 5", "Climb 4", "Climb 1", "Climb 2" ], climbs.map(&:name)
+  end
+
   test "replace_climbs_from clears stale climbs when the track has none" do
     route = @user.routes.create!(source: "upload", title: "Stale")
     route.route_climbs.create!(name: "Climb 1", category: "CAT 3", start_distance: 1,

@@ -59,8 +59,8 @@ class RoutesController < ApplicationController
         CalendarEntry.tracked_by_route(@route, current_user)
       end
     # technote.CLIMBS-RATING.md — climbs were detected at GPX-parse time
-    # and live in their own table; the page only reads (ordered by start
-    # position along the route).
+    # and live in their own table; the page only reads (hardest first —
+    # HC → CAT 2 → CAT 3 → CAT 4 — the association's by_severity scope).
     @route_climbs = @route.route_climbs
     # Reviews: first page of the list (newest first) + the aggregates for
     # the header chip and the section summary, both one SQL round trip.
