@@ -1,4 +1,5 @@
 import maplibregl from "maplibre-gl";
+import { routeArrowImage } from "./route_arrow_image";
 
 // Route Planner engine (technote.ROUTE-DRAW.md) — the editing brain behind
 // the My Map "Draw new route" mode. Owns the editor session (Routing
@@ -21,6 +22,10 @@ import maplibregl from "maplibre-gl";
 const ROUTE_COLOR = "#000dff";
 const ROUTE_CASING = "#ffffff";
 const FAILED_COLOR = "#b91c1c";
+// Registered map image for the direction chevrons — a distinct id from the
+// My Map browsing highlight's "route-arrow": both images live on the same
+// map style, and MapLibre throws on a duplicate addImage.
+const ARROW_IMAGE_ID = "planner-route-arrow";
 // The route's direction cue (§5.1): an EVEN dashed overlay — one dash length
 // everywhere — in blues that run deep → light along every segment, so the
 // line still reads start → finish. Deliberately static: no animation, the
@@ -734,6 +739,17 @@ export class RoutePlanner {
         lineMetrics: true,
       });
     }
+    // Direction chevrons ride the route line (the §5.1 start → finish cue):
+    // register the glyph once per map style — sources/layers/images survive
+    // Exit, so re-entry must not addImage again (idempotency, see above).
+    if (!this.map.hasImage(ARROW_IMAGE_ID)) {
+      try {
+        this.map
+          .addImage(ARROW_IMAGE_ID, routeArrowImage(ROUTE_COLOR), { pixelRatio: 2 });
+      } catch (error) {
+        console.warn("Planner direction arrows unavailable:", error);
+      }
+    }
     const definitions = [
       {
         id: "planner-route-casing",
@@ -787,6 +803,29 @@ export class RoutePlanner {
         paint: {
           "line-width": 5,
           "line-color": ROUTE_COLOR,
+        },
+      },
+      {
+        // Direction chevrons along the drawn route — the same mechanic as
+        // the My Map highlight (route_arrow_image.js): symbol-placement:
+        // line turns each glyph to the path tangent, so the waypoint order
+        // reads start → finish at a glance and reversing the route (§5.5)
+        // flips every chevron. Failed segments stay undecorated, matching
+        // the blue line's filter. Spacing is screen pixels (re-placed every
+        // zoom, like the browsing highlight), slightly denser than My Map's
+        // 200 — the draft is the working focus.
+        id: "planner-route-arrows",
+        type: "symbol",
+        source: "planner-route",
+        filter: ["!", ["get", "failed"]],
+        layout: {
+          "symbol-placement": "line",
+          "symbol-spacing": 160,
+          "icon-image": ARROW_IMAGE_ID,
+          "icon-rotation-alignment": "map",
+          "icon-pitch-alignment": "map",
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
         },
       },
     ];
