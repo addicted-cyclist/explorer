@@ -138,6 +138,38 @@ class Planner::RouteSaverTest < ActiveSupport::TestCase
     assert_not_equal old_waypoint_id, edited.routing_waypoints.first.id
   end
 
+  test "editing keeps the rider's pace — moving time scales with the length" do
+    # First save of a fresh drawing: no rider pace exists yet, so the
+    # BRouter estimate seeds the moving time.
+    route = Planner::RouteSaver.call(user: @user, route: nil, state: valid_state)
+    assert_equal 600, route.duration
+
+    # The rider's own time (GPX-measured or set via the detail page's
+    # pace/duration editor): 100 km in 5 h = 20 km/h.
+    route.update!(distance: 100.0, duration: 18_000)
+    pace = route.moving_pace
+
+    # An edit that redraws the track longer must keep that pace and scale
+    # the moving time — never fall back to BRouter's guess (90 s here).
+    longer = valid_state(
+      "waypoints" => [ { "lat" => 49.4100, "lon" => 8.7100 }, { "lat" => 49.4300, "lon" => 8.7300 } ],
+      "segments" => [ { "points" => [ [ 8.7100, 49.4100, 110.0 ], [ 8.7300, 49.4300, 150.0 ] ], "time_s" => 90 } ]
+    )
+    edited = Planner::RouteSaver.call(user: @user, route: route, state: longer)
+
+    assert_equal (18_000 * edited.distance / 100.0).round, edited.duration
+    assert_in_delta pace, edited.moving_pace, 0.05
+  end
+
+  test "editing a route without a duration seeds the moving time from BRouter" do
+    route = Planner::RouteSaver.call(user: @user, route: nil, state: valid_state)
+    route.update_columns(duration: nil) # e.g. a GPX without usable timestamps
+
+    edited = Planner::RouteSaver.call(user: @user, route: route, state: valid_state)
+
+    assert_equal 600, edited.duration
+  end
+
   test "garbage never crashes the saver — it becomes validation errors" do
     assert_raises(Planner::RouteSaver::ValidationError) do
       Planner::RouteSaver.call(user: @user, route: nil, state: valid_state("waypoints" => [ { "lat" => 49.41, "lon" => 8.71 } ]))

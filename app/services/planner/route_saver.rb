@@ -160,7 +160,8 @@ module Planner
     def persist
       points = @segments.flat_map { |segment| segment[:points] }
       stats = Map::ElevationStats.stats(points)
-      duration = @segments.filter_map { |segment| segment[:time_s] }.sum
+      distance = (Map::TrackGeometry.cumulative_distance_m(points).last / 1000.0).round(3)
+      duration = moved_duration(distance)
       route = target_route
 
       Route.transaction do
@@ -170,8 +171,8 @@ module Planner
           source: "drawn",
           routing_profile: @profile,
           sport_type: @profile,
-          distance: (Map::TrackGeometry.cumulative_distance_m(points).last / 1000.0).round(3),
-          duration: duration.positive? ? duration.round : nil
+          distance: distance,
+          duration: duration
         )
         route.assign_attributes(
           elevation_gain: stats[:gain], elevation_loss: stats[:loss],
@@ -230,6 +231,27 @@ module Planner
       # caller (the controller serializes ids from the real rows).
       route.reload
       route
+    end
+
+    # Moving time for the saved route. The pace belongs to the rider — it
+    # comes from their GPX or the detail page's pace/duration editor — so an
+    # edit keeps it and only scales the moving time with the length change
+    # (pace = distance / duration stays constant, see Route#moving_pace). The
+    # sum of BRouter's per-segment time_s is the routing engine's estimate at
+    # its own default speed, never the rider's: it only seeds a route that
+    # has no pace yet (first save of a fresh drawing, or an edit of a track
+    # that carries no time).
+    def moved_duration(new_distance)
+      previous_distance = @route&.distance
+      previous_duration = @route&.duration
+      if previous_distance.present? && previous_distance.positive? &&
+         previous_duration.present? && previous_duration.positive? &&
+         new_distance.positive?
+        return (previous_duration * new_distance / previous_distance).round
+      end
+
+      brouter_estimate = @segments.filter_map { |segment| segment[:time_s] }.sum
+      brouter_estimate.positive? ? brouter_estimate.round : nil
     end
 
     def target_route

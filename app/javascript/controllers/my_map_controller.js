@@ -170,6 +170,9 @@ export default class MyMapController extends Controller {
     this.publicTruncated = false;
     this.activeScope = "all";
     this.selectedId = null;
+    // A save wants its route selected, but the fresh feature only exists once
+    // the post-save refetch lands (see afterPlannerSave / rerenderSelection).
+    this.pendingSelectId = null;
     this.viewportResolved = false;
     this.lastFetchedKey = null;
     // Delta-loading state per feed: merged features by id (never evicted —
@@ -745,7 +748,14 @@ export default class MyMapController extends Controller {
     this.ownLastFetchedKey = null;
     this.refreshViewportData();
     this.setStatus(`Route saved — it is now in My Routes.`, "ok");
-    if (payload && payload.id) this.selectRoute(payload.id);
+    // Selecting right away renders whatever the cache still holds — the
+    // STALE pre-edit feature for an edit (old Est. moving, distance,
+    // elevation, profile), and nothing at all for a first save. The refetch
+    // above heals it: when the fresh own-routes data lands, rerenderSelection
+    // re-renders the popup from the edited feature and picks up a first-save
+    // selection.
+    this.pendingSelectId = payload && payload.id ? payload.id : null;
+    if (this.pendingSelectId !== null) this.selectRoute(this.pendingSelectId);
   }
 
   // "Return to my routes" button (technote §3.2) as a small custom control.
@@ -837,6 +847,10 @@ export default class MyMapController extends Controller {
       this.renderDrawer();
       this.updateCounts();
       this.settleStatus();
+      // Fresh data may change the selected route's stats (a planner save
+      // selects while this refetch is still in flight) — re-render the
+      // popup/highlight from the merged feature.
+      this.rerenderSelection();
       // Step 2 thumbnails: routes the payload shows without a thumb are
       // healed invisibly right after the map data lands.
       this.selfHealThumbs();
@@ -1324,6 +1338,32 @@ export default class MyMapController extends Controller {
     const highlight = this.map && this.map.getSource("route-highlight");
     if (highlight) highlight.setData(MyMapController.EMPTY_COLLECTION);
     this.renderDrawer();
+  }
+
+  // Re-render the selection from the CURRENT cache. afterPlannerSave selects
+  // while the refetch carrying the edited stats is still in flight, so the
+  // popup first shows the stale pre-edit feature (or nothing, for a first
+  // save). When fresh own-routes data lands, the popup and highlight must
+  // heal — Est. moving, distance, elevation gain and the profile all change
+  // with an edit. One pending-select attempt per landing: a saved route
+  // outside the fetched viewport is simply not auto-selected (the user
+  // clicks it like any other route).
+  rerenderSelection() {
+    if (this.pendingSelectId !== null && this.pendingSelectId !== undefined) {
+      const pending = this.pendingSelectId;
+      this.pendingSelectId = null;
+      if (this.findFeature(pending)) {
+        this.selectRoute(pending);
+        return;
+      }
+    }
+    if (this.selectedId === null || this.selectedId === undefined) return;
+    const feature = this.findFeature(this.selectedId);
+    if (!feature) return;
+    const highlight = this.map && this.map.getSource("route-highlight");
+    if (highlight)
+      highlight.setData({ type: "FeatureCollection", features: [feature] });
+    this.renderPopup(feature);
   }
 
   // Turbo's page cache must never capture transient overlay state: a popup
@@ -2083,7 +2123,7 @@ export default class MyMapController extends Controller {
 
   formatDuration(seconds) {
     if (!seconds) return "—";
-    const hours = Math.round(seconds / 3600);
+    const hours = Math.floor(seconds / 3600);
     const minutes = Math.round((seconds % 3600) / 60);
     if (seconds >= 3600) return `${hours}h ${minutes}m`;
     return `${minutes} min`;

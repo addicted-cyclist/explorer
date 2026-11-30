@@ -69,13 +69,6 @@ function deepClone(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
-function formatDuration(seconds) {
-  if (!seconds || seconds <= 0) return "\u2014";
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.round((seconds % 3600) / 60);
-  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes} min`;
-}
-
 // Haversine length of a [lon, lat(, ele)] polyline in metres. The editor boot
 // state ships point arrays only (no engine stats), so booted segments derive
 // their panel distance from the geometry itself until a recalculation
@@ -198,7 +191,6 @@ export class RoutePlanner {
         points: usable ? points : [],
         distanceM: usable ? polylineDistanceM(points) : 0,
         ascendM: 0,
-        timeS: 0,
         status: usable ? "ok" : "pending",
       };
     };
@@ -214,7 +206,6 @@ export class RoutePlanner {
       points: [],
       distanceM: 0,
       ascendM: 0,
-      timeS: 0,
       status: "pending",
     }));
   }
@@ -271,7 +262,6 @@ export class RoutePlanner {
       points: deepClone(segment.points),
       distanceM: segment.distanceM,
       ascendM: 0,
-      timeS: 0,
       status: segment.status,
     }));
     this.dom.title.value = this.title;
@@ -411,7 +401,6 @@ export class RoutePlanner {
           points: [],
           distanceM: 0,
           ascendM: 0,
-          timeS: 0,
           status: "pending",
         },
       );
@@ -497,7 +486,6 @@ export class RoutePlanner {
         segment.points = data.coordinates || [];
         segment.distanceM = Number(data.distance_m) || 0;
         segment.ascendM = Number(data.ascend_m) || 0;
-        segment.timeS = Number(data.time_s) || 0;
         segment.status = "ok";
         this.updateRouteGeometry();
         this.renderStats();
@@ -568,8 +556,10 @@ export class RoutePlanner {
     // segment. All later segments shift with the splice.
     this.segments.splice(wasLast ? index - 1 : index, 1);
     if (this.selectedWaypointIndex !== null) {
-      if (this.selectedWaypointIndex === index) this.selectedWaypointIndex = null;
-      else if (this.selectedWaypointIndex > index) this.selectedWaypointIndex -= 1;
+      if (this.selectedWaypointIndex === index)
+        this.selectedWaypointIndex = null;
+      else if (this.selectedWaypointIndex > index)
+        this.selectedWaypointIndex -= 1;
     }
     this.pois.forEach((poi) => {
       if (poi.waypoint_index === index) poi.waypoint_index = null;
@@ -641,7 +631,6 @@ export class RoutePlanner {
       points: [],
       distanceM: 0,
       ascendM: 0,
-      timeS: 0,
       status: "pending",
     });
     this.selectedWaypointIndex = index + 1;
@@ -676,7 +665,6 @@ export class RoutePlanner {
         points: source ? [...source.points].reverse() : [],
         distanceM: source ? source.distanceM : 0,
         ascendM: source ? source.ascendM : 0,
-        timeS: source ? source.timeS : 0,
         status: source ? source.status : "pending",
       });
     }
@@ -744,8 +732,9 @@ export class RoutePlanner {
     // Exit, so re-entry must not addImage again (idempotency, see above).
     if (!this.map.hasImage(ARROW_IMAGE_ID)) {
       try {
-        this.map
-          .addImage(ARROW_IMAGE_ID, routeArrowImage(ROUTE_COLOR), { pixelRatio: 2 });
+        this.map.addImage(ARROW_IMAGE_ID, routeArrowImage(ROUTE_COLOR), {
+          pixelRatio: 2,
+        });
       } catch (error) {
         console.warn("Planner direction arrows unavailable:", error);
       }
@@ -922,7 +911,11 @@ export class RoutePlanner {
     // (every plotted waypoint sits ON its line): dragging a waypoint must
     // never also start a segment drag that plants a second waypoint.
     const target = event.originalEvent && event.originalEvent.target;
-    if (target && target.closest && target.closest(".planner-marker, .planner-poi"))
+    if (
+      target &&
+      target.closest &&
+      target.closest(".planner-marker, .planner-poi")
+    )
       return;
     event.preventDefault();
     const segmentIndex = Number(event.features[0].properties.segment);
@@ -986,7 +979,6 @@ export class RoutePlanner {
       points: [],
       distanceM: 0,
       ascendM: 0,
-      timeS: 0,
       status: "pending",
     });
     this.syncWaypointMarkers();
@@ -1313,10 +1305,6 @@ export class RoutePlanner {
       (total, segment) => total + (segment.distanceM || 0),
       0,
     );
-    const timeS = this.segments.reduce(
-      (total, segment) => total + (segment.timeS || 0),
-      0,
-    );
     const elevations = this.combinedElevations();
     const deltas =
       elevations.length >= 2
@@ -1326,7 +1314,6 @@ export class RoutePlanner {
       distanceM > 0 ? `${KM_FORMAT.format(distanceM / 1000)} km` : "—";
     this.dom.statElevation.textContent =
       deltas.gain > 0 ? `+${Math.round(deltas.gain)} m` : "—";
-    this.dom.statTime.textContent = timeS > 0 ? formatDuration(timeS) : "—";
     this.dom.statPoints.textContent = INT_FORMAT.format(this.waypoints.length);
   }
 
@@ -1375,10 +1362,7 @@ export class RoutePlanner {
         "aria-pressed",
         index === this.selectedWaypointIndex ? "true" : "false",
       );
-      row.setAttribute(
-        "aria-label",
-        `Waypoint ${index + 1}: click to select`,
-      );
+      row.setAttribute("aria-label", `Waypoint ${index + 1}: click to select`);
       row.addEventListener("click", (event) => {
         if (event.target.closest(".mymap-planner__row-action")) return;
         this.selectWaypoint(index);
@@ -1548,7 +1532,6 @@ export class RoutePlanner {
       })),
       segments: this.segments.map((segment) => ({
         points: segment.points,
-        time_s: segment.timeS > 0 ? segment.timeS : null,
       })),
     };
   }
