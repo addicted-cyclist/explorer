@@ -40,6 +40,36 @@ class RoutesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Choose at least one GPX file to upload.", flash[:alert]
   end
 
+  # technote.IMG-PERFORMANCE.md §2 — variant generation timing. Uploads do not
+  # carry a static map yet (the browser captures it afterwards), so these tests
+  # pin the branch decision itself: inside the threshold the warm-up runs in
+  # the request, above it the work is queued.
+  test "create warms thumb variants inline for a small batch" do
+    assert_no_enqueued_jobs only: RouteImagesWarmupJob do
+      post routes_path, params: {
+        route: { gpx_files: [ gpx_fixture_upload("exploration.gpx") ] },
+        commit: "Parse & Import"
+      }
+    end
+
+    assert_redirected_to routes_path
+  end
+
+  test "create hands a large batch to a background warm-up job" do
+    # One temp copy per file: the same IO cannot be uploaded twice in one
+    # request.
+    files = Array.new(ImageVariants::SYNC_BATCH_THRESHOLD + 1) do |i|
+      gpx_fixture_upload("batch-#{i}.gpx", fixture: "named_route.gpx")
+    end
+
+    assert_enqueued_with(job: RouteImagesWarmupJob) do
+      post routes_path, params: { route: { gpx_files: files }, commit: "Parse & Import" }
+    end
+
+    assert_redirected_to routes_path
+    assert_operator Route.count, :>, ImageVariants::SYNC_BATCH_THRESHOLD
+  end
+
   test "create opened from the calendar lands back on the visited week" do
     assert_difference -> { Route.count }, +1 do
       post routes_path, params: {
@@ -714,6 +744,16 @@ class RoutesControllerTest < ActionDispatch::IntegrationTest
     assert_select %(button[form^="calendar-remove-form-"]), count: 2
   end
 
+  test "RouteImagesWarmupJob enqueues only routes still missing a derivative" do
+    warmed = create_route_with_gpx(@user)
+    warmed.warm_static_map_variants
+    pending = create_route_with_gpx(@user)
+
+    assert_enqueued_jobs 1, only: ImageVariantsJob do
+      RouteImagesWarmupJob.perform_now([ warmed.id, pending.id ])
+    end
+  end
+
   # ---- Step 2 thumbnails: POST /routes/:id/static_map -------------------------
   # The browser's hidden MapLibre renderer captures the PNG and POSTs it as
   # the raw request body (Content-Type: image/png).
@@ -772,6 +812,19 @@ class RoutesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :unprocessable_entity
     assert_not route.reload.static_map.attached?
+  end
+
+  test "static_map also builds the WebP derivative of the fresh capture" do
+    route = create_route_with_gpx(@user)
+    route.static_map.purge
+
+    assert_not route.static_map_thumb_ready?
+    post static_map_route_path(route), params: static_map_png, headers: { "Content-Type" => "image/png" }
+
+    assert_response :success
+    # technote.IMG-PERFORMANCE.md §2: the one moment a thumb appears (single
+    # route, small PNG) is transformed inline, so cards never serve the PNG.
+    assert route.reload.static_map_thumb_ready?
   end
 
   test "static_map is owner-only" do

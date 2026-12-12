@@ -43,6 +43,59 @@ services:
       retries: 3
       start_period: 30s
 
+  # Background worker (technote.IMG-PERFORMANCE.md §2): drains the GoodJob
+  # queues that live in the same PostgreSQL database — route-thumb variants
+  # for batch uploads (> 5 routes) and the image backfill. Same image and
+  # storage volume as `app` (variants are written to ActiveStorage), but no
+  # published port: it never serves HTTP.
+  #
+  # Environment: only what the job payloads actually touch.
+  #   * DATABASE_URL      — the jobs live in Postgres (GoodJob tables) and read
+  #                         Route/User rows.
+  #   * RAILS_MASTER_KEY  — decrypts credentials.yml.enc at boot (required).
+  #   * APP_HOST          — production.rb appends it to config.hosts; a bare
+  #                         container hostname would otherwise be refused.
+  # Deliberately absent, because no job reaches them:
+  #   RESEND_API_KEY / MAILER_FROM — mail is sent synchronously in the request
+  #     (UserMailer#verification_code → deliver_now); no job delivers email.
+  #   REDIS_URL    — the cache store; variants do not use the cache.
+  #   MAP_STYLE_URL / BRROUTER_URL / MAP_GEOCODER_URL — reads by the web layer
+  #     (initializers default them anyway).
+  # Add a variable here only when a job starts depending on it.
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      # app: service_healthy guarantees db:prepare has already run the GoodJob
+      # migration. `service_started` would race: the worker can boot faster than
+      # the web container and crash-loop on a missing good_jobs table.
+      app:
+        condition: service_healthy
+    # Drains the GoodJob queues (`exe/good_job` loads the Rails environment
+    # itself; execution_mode is :external, so the web process never runs jobs).
+    command: ["bundle", "exec", "good_job", "start"]
+    environment:
+      RAILS_MASTER_KEY: ${RAILS_MASTER_KEY}
+      APP_HOST: ${APP_HOST}
+      DATABASE_URL: ${DATABASE_URL}
+      # Image transformation runs here, not in the web process. The Docker
+      # image ships libvips; override only if you know the binary exists.
+      IMAGE_VARIANT_PROCESSOR: ${IMAGE_VARIANT_PROCESSOR:-vips}
+      GOOD_JOB_THREADS: ${GOOD_JOB_THREADS:-3}
+    volumes:
+      - app_storage:/rails/storage
+    networks:
+      - explorer
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+
   # Self-hosted BRouter routing engine (technote.ROUTE-DRAW.md §10.3): the
   # Route Planner's backend. Official image, published by the BRouter CI to
   # ghcr.io (Dockerfile: SEGMENTSPATH=/segments4, PROFILESPATH=/profiles2,

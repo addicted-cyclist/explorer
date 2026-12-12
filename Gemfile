@@ -42,7 +42,18 @@ gem "tzinfo-data", platforms: %i[ mswin jruby ]
 gem "bootsnap", require: false
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
-# gem "image_processing", "~> 1.2"
+# technote.IMG-PERFORMANCE.md: list pages serve WebP thumbs (route thumbs,
+# avatars) instead of multi-hundred-KB originals, so the variant pipeline is
+# part of the delivery path now. The transformer itself is configured in
+# config/initializers/image_processing.rb — ImageMagick locally, vips in the
+# Docker image — so no single image tool is forced on the app.
+gem "image_processing", "~> 1.2"
+
+# Background variant generation (technote.IMG-PERFORMANCE.md §2): uploads of
+# more than a handful of routes must not block the request. GoodJob keeps the
+# job queue in PostgreSQL — no extra broker — and is drained by the compose
+# `worker` service (`bin/rails good_job start`).
+gem "good_job", "~> 4.0"
 
 group :development, :test do
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem

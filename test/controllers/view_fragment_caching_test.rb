@@ -92,6 +92,37 @@ class ViewFragmentCachingTest < ActionDispatch::IntegrationTest
     assert_not_empty friends_thumb_hits, "repeat render must hit the friends-prefixed fragment"
   end
 
+  # technote.IMG-PERFORMANCE.md §4 — every list-page image must carry explicit
+  # dimensions and lazy loading (no layout shift, no off-screen downloads) and
+  # must point at the signed-id endpoint that serves the WebP derivative.
+  test "library cards render thumb imgs with dimensions, lazy loading and a retina srcset" do
+    @route.static_map.attach(
+      io: File.open(Rails.root.join("test/fixtures/files/avatar.png")),
+      filename: "static-map.png", content_type: "image/png"
+    )
+
+    get routes_url
+
+    assert_response :success
+    assert_select "img.route-card__route-map[loading=lazy][width='600'][height='200'][src^='/route_thumbs/']"
+    assert_select "img.route-card__route-map[srcset*=?]", "/route_thumbs/#{@route.reload.static_map.blob.signed_id}?size=2x 2x"
+    # The original capture is never referenced directly any more.
+    assert_no_match %r{/rails/active_storage/}, response.body
+  end
+
+  test "the shell avatar renders with dimensions and lazy loading" do
+    @user.avatar.attach(
+      io: File.open(Rails.root.join("test/fixtures/files/avatar.png")),
+      filename: "avatar.png", content_type: "image/png"
+    )
+
+    get routes_url
+
+    assert_response :success
+    assert_select "img.account-avatar__img[loading=lazy][width='96'][height='96'][src^='/avatars/']"
+    assert_select "img.account-avatar__img[srcset*=?]", "/avatars/#{@user.reload.avatar.blob.signed_id}?size=2x 2x"
+  end
+
   private
 
   def sidebar_body_hits
