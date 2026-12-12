@@ -53,79 +53,10 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_11_124419) do
     t.date "scheduled_on"
     t.bigint "origin_entry_id"
     t.boolean "completed", default: false, null: false
-    t.boolean "event", default: false, null: false
-    t.string "event_title"
-    t.text "event_description"
-    t.string "event_location"
-    t.jsonb "event_tags", default: [], null: false
-    t.string "event_access", default: "public", null: false
-    t.integer "entry_fee_cents"
-    t.text "event_rules"
-    t.text "support_car_notes"
-    t.bigint "club_id"
-    t.integer "event_likes_count", default: 0, null: false
-    t.integer "event_comments_count", default: 0, null: false
-    t.index ["event", "scheduled_on"], name: "index_calendar_entries_on_event_and_scheduled_on"
     t.index ["origin_entry_id"], name: "index_calendar_entries_on_origin_entry_id"
     t.index ["route_id"], name: "index_calendar_entries_on_route_id"
     t.index ["user_id", "scheduled_on"], name: "index_calendar_entries_on_user_id_and_scheduled_on"
     t.index ["user_id"], name: "index_calendar_entries_on_user_id"
-  end
-
-  create_table "club_follows", force: :cascade do |t|
-    t.bigint "club_id", null: false
-    t.bigint "user_id", null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["club_id", "user_id"], name: "index_club_follows_on_club_id_and_user_id", unique: true
-    t.index ["club_id"], name: "index_club_follows_on_club_id"
-    t.index ["user_id"], name: "index_club_follows_on_user_id"
-  end
-
-  create_table "club_memberships", force: :cascade do |t|
-    t.bigint "club_id", null: false
-    t.bigint "user_id", null: false
-    t.string "role", default: "member", null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["club_id", "user_id"], name: "index_club_memberships_on_club_id_and_user_id", unique: true
-    t.index ["club_id"], name: "index_club_memberships_on_club_id"
-    t.index ["user_id"], name: "index_club_memberships_on_user_id"
-  end
-
-  create_table "clubs", force: :cascade do |t|
-    t.string "name", null: false
-    t.bigint "user_id", null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.string "location"
-    t.text "description"
-    t.jsonb "social_links", default: [], null: false
-    t.index ["user_id"], name: "index_clubs_on_user_id", unique: true
-  end
-
-  create_table "event_comments", force: :cascade do |t|
-    t.bigint "calendar_entry_id", null: false
-    t.bigint "user_id", null: false
-    t.text "body", null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.bigint "parent_id"
-    t.integer "replies_count", default: 0, null: false
-    t.index ["calendar_entry_id", "created_at"], name: "index_event_comments_on_calendar_entry_id_and_created_at"
-    t.index ["calendar_entry_id"], name: "index_event_comments_on_calendar_entry_id"
-    t.index ["parent_id"], name: "index_event_comments_on_parent_id"
-    t.index ["user_id"], name: "index_event_comments_on_user_id"
-  end
-
-  create_table "event_likes", force: :cascade do |t|
-    t.bigint "calendar_entry_id", null: false
-    t.bigint "user_id", null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["calendar_entry_id", "user_id"], name: "index_event_likes_on_calendar_entry_id_and_user_id", unique: true
-    t.index ["calendar_entry_id"], name: "index_event_likes_on_calendar_entry_id"
-    t.index ["user_id"], name: "index_event_likes_on_user_id"
   end
 
   create_table "friendships", force: :cascade do |t|
@@ -360,7 +291,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_11_124419) do
     t.string "encrypted_password", default: "", null: false
     t.string "first_name"
     t.string "last_name"
-    t.string "username"
+    t.string "username", default: "", null: false
     t.string "reset_password_token"
     t.datetime "reset_password_sent_at"
     t.datetime "remember_created_at"
@@ -377,7 +308,6 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_11_124419) do
     t.datetime "verification_code_sent_at"
     t.integer "verification_code_attempts", default: 0, null: false
     t.boolean "email_verification_soft", default: false, null: false
-    t.string "account_type", default: "individual", null: false
     t.index ["email"], name: "index_users_on_email", unique: true
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
     t.index ["username"], name: "index_users_on_username", unique: true
@@ -386,19 +316,8 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_11_124419) do
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "calendar_entries", "calendar_entries", column: "origin_entry_id", on_delete: :nullify
-  add_foreign_key "calendar_entries", "clubs"
   add_foreign_key "calendar_entries", "routes"
   add_foreign_key "calendar_entries", "users"
-  add_foreign_key "club_follows", "clubs"
-  add_foreign_key "club_follows", "users"
-  add_foreign_key "club_memberships", "clubs"
-  add_foreign_key "club_memberships", "users"
-  add_foreign_key "clubs", "users"
-  add_foreign_key "event_comments", "calendar_entries"
-  add_foreign_key "event_comments", "event_comments", column: "parent_id"
-  add_foreign_key "event_comments", "users"
-  add_foreign_key "event_likes", "calendar_entries"
-  add_foreign_key "event_likes", "users"
   add_foreign_key "friendships", "users"
   add_foreign_key "friendships", "users", column: "friend_id"
   add_foreign_key "route_climbs", "routes"
