@@ -81,10 +81,12 @@ Rails.application.routes.draw do
   # Cacheable avatar serving (every .account-avatar__img: header chip,
   # calendar pips, account page). ActiveStorage's default blob URL redirects
   # to a 5-minute signed disk URL, so browsers re-requested the photo on
-  # every page view; this endpoint streams the blob itself under a year-long
+  # every page view; this endpoint streams the bytes itself under a year-long
   # immutable cache. Like the GPX route above, the signed_id is the
   # capability token: the public calendar renders the owner's avatar pip to
   # anonymous visitors, so the image must be fetchable without a session.
+  # technote.IMG-PERFORMANCE.md: ?size=2x (default 1x) selects the Retina
+  # variant; the response is the WebP derivative, not the original upload.
   get "avatars/:signed_id", to: "avatars#show", as: :user_avatar, format: false
 
   # Client-captured thumbnail: the browser renders the route with a hidden
@@ -93,9 +95,10 @@ Rails.application.routes.draw do
   # contract as the avatar endpoint above for serving: ActiveStorage's
   # default blob URL redirects to a 5-minute signed disk URL, so
   # fragment-cached cards would re-request the image on every render; this
-  # streams the blob under a year-long immutable cache, keyed by the blob's
-  # signed_id so a regenerated image rotates the URL. Public like the GPX
-  # stream: thumbs render on the public calendar share to anonymous visitors.
+  # streams the derivative under a year-long immutable cache, keyed by the
+  # blob's signed_id so a regenerated image rotates the URL. Public like the
+  # GPX stream: thumbs render on the public calendar share to anonymous
+  # visitors. ?size=2x (default 1x) selects the Retina variant.
   get "route_thumbs/:signed_id", to: "static_maps#show", as: :route_static_map, format: false
 
   resource :calendar, only: %i[show] do

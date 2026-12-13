@@ -12,6 +12,11 @@ class Route < ApplicationRecord
   # /route_thumbs/:signed_id endpoint; routes without one (parsed before the
   # feature existed, or every capture attempt failed) show the fallback
   # route icon until a later visit heals them.
+  #
+  # technote.IMG-PERFORMANCE.md: the capture is a 1440x480 PNG (250-700 KB).
+  # Cards render the WebP :thumb variants (~11 KB / ~27 KB at 2x) declared in
+  # ImageVariants.route_thumb_variants instead; see #static_map_thumb_ready?
+  # and RouteImagesWarmupJob.
   has_one_attached :static_map
   has_many :calendar_entries, dependent: :destroy
   # Route planner collections (technote.ROUTE-DRAW.md §3/§9, §12): RW and
@@ -138,6 +143,41 @@ class Route < ApplicationRecord
     Rails.application.routes.url_helpers.rails_blob_path(blob, only_path: true)
   end
 
+
+  # ---- Thumbnail variants (technote.IMG-PERFORMANCE.md) --------------------
+  # Cards show the WebP :thumb derivative of the client-captured PNG. Two
+  # call sites care whether it exists:
+  #   * views — via #static_map_thumb_ready?, to fall back to the original
+  #     attachment while a batch upload's queued work is still running;
+  #   * the warm-up jobs / backfill — via #static_map_thumb_pending?, which is
+  #     also true for a route whose thumb has not been captured yet.
+
+  # True when the WebP thumb can be served right now (metadata read only).
+  def static_map_thumb_ready?
+    variant_ready?(static_map, ImageVariants.route_thumb_variants.fetch(:thumb))
+  end
+
+  # True when a thumb exists but its WebP derivative has not been built yet —
+  # exactly the work ImageVariantsJob has to do.
+  def static_map_thumb_pending?
+    return false unless static_map.attached?
+
+    !static_map_thumb_ready?
+  end
+
+  # Builds both thumb variants now (called from the synchronous branch of
+  # RoutesController#create for small batches). Never raises: a thumb that
+  # cannot be transformed is logged and the card keeps rendering the original
+  # PNG — an upload must not fail over a derivative.
+  def warm_static_map_variants
+    return unless static_map.attached?
+
+    ImageVariants.route_thumb_variants.each_value do |recipe|
+      static_map.variant(recipe).processed
+    rescue StandardError => e
+      Rails.logger.warn("Route #{id} thumb variant failed: #{e.class}: #{e.message}")
+    end
+  end
 
   # ---- Public visibility (Phase 9 share) ----------------------------------
   # A route scheduled on its owner's calendar is readable by anyone —

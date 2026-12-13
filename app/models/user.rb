@@ -22,8 +22,14 @@ class User < ApplicationRecord
   has_many :incoming_friendships, class_name: "Friendship", foreign_key: :friend_id,
            dependent: :destroy
 
-  # Phase 12 — profile avatar (Active Storage). No variants: image_processing
-  # is not in the Gemfile, so views crop with object-fit: cover instead.
+  # Phase 12 — profile avatar (Active Storage). technote.IMG-PERFORMANCE.md:
+  # list pages (header chip, calendar pips, friends cards, review cards) render
+  # the WebP :thumb variants, never the original upload — a phone photo is
+  # ~1.2 MB and a friends page shows one per friend. The recipes live in
+  # ImageVariants.avatar_variants (:thumb 96x96, :thumb_2x 192x192) and are
+  # built synchronously right after the avatar is attached (see
+  # #warm_avatar_variants) because a single small square image is cheap and the
+  # account page must show the new photo immediately.
   has_one_attached :avatar
 
   validates :first_name, :last_name, presence: true, length: { maximum: 50 }
@@ -43,6 +49,12 @@ class User < ApplicationRecord
 
   # Generate or clear public_token based on calendar_public toggle
   before_save :ensure_public_token
+
+  # technote.IMG-PERFORMANCE.md §2 — avatars are processed SYNCHRONOUSLY on
+  # upload: one small square image is a sub-100 ms transform, and the account
+  # page must show the new photo on the very next render. after_commit (not
+  # after_save) so the variant can reference a committed blob.
+  after_commit :warm_avatar_variants, on: %i[create update]
 
   # An email change drops the verified state (and any outstanding
   # code) so a fresh code must confirm the new address. persisted? keeps the
@@ -76,6 +88,32 @@ class User < ApplicationRecord
 
     recoverable.send_reset_password_instructions
     recoverable
+  end
+
+  # ---- avatar variants (technote.IMG-PERFORMANCE.md) -----------------------
+
+  # Builds the avatar's WebP variants right now instead of on the first page
+  # that needs them. Runs after every avatar attach (the account page upload
+  # and the seeds), because a single square image is cheap and the account
+  # page must show the new photo without a first-view hiccup.
+  #
+  # Never raises: a broken/oversized source must not fail the profile save —
+  # the views fall back to the original attachment when the variants are
+  # missing (User#avatar_thumb_ready?).
+  def warm_avatar_variants
+    return unless avatar.attached?
+    return if avatar_thumb_ready?
+
+    ImageVariants.avatar_variants.each_value { |recipe| avatar.variant(recipe).processed }
+  rescue StandardError => e
+    Rails.logger.warn("Avatar variants failed for user #{id}: #{e.class}: #{e.message}")
+  end
+
+  # True when the WebP thumb exists and is ready to be served. A pure
+  # metadata read (blob + variant record): it never triggers processing, so
+  # calling it in a view never blocks a request.
+  def avatar_thumb_ready?
+    variant_ready?(avatar, ImageVariants.avatar_variants.fetch(:thumb))
   end
 
   # Display name for the account menu: full name, falling back to username

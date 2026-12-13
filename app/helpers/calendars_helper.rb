@@ -171,7 +171,9 @@ module CalendarsHelper
     # v2: the thumb markup changed from the inline SVG route thread to the
     # static map <img>; Redis-backed production fragments must not outlive
     # the feature, so the literal is versioned to invalidate them.
-    [ route, "wc-sidebar-body-v2" ]
+    # v3: the static map <img> became a WebP srcset with explicit dimensions
+    # (technote.IMG-PERFORMANCE.md).
+    [ route, "wc-sidebar-body-v3" ]
   end
 
   # Fragment key for the shared metrics + track thumb partial (mobile route
@@ -189,6 +191,8 @@ module CalendarsHelper
     # template fix, so the literal is versioned to invalidate them.
     # v3: the thumb markup changed from the inline SVG route thread to the
     # static map <img>.
-    [ route, class_prefix, linked ? "card-metrics-thumb-v3" : "card-metrics-thumb-v3-bare" ]
+    # v4: the static map <img> became a WebP srcset with explicit dimensions
+    # (technote.IMG-PERFORMANCE.md).
+    [ route, class_prefix, linked ? "card-metrics-thumb-v4" : "card-metrics-thumb-v4-bare" ]
   end
 end

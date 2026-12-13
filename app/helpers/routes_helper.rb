@@ -149,7 +149,9 @@ module RoutesHelper
     # v2: the thumb markup changed from the inline SVG route thread to the
     # static map <img>; Redis-backed production fragments must not outlive
     # the feature, so the literal is versioned to invalidate them.
-    [ route, "route-card-thumb-v2" ]
+    # v3: the img now carries a WebP srcset (600x200 / 1200x400) plus
+    # width/height/loading="lazy" (technote.IMG-PERFORMANCE.md).
+    [ route, "route-card-thumb-v3" ]
   end
 
   # Fragment key for the card's badges, title, description and metrics —

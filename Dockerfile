@@ -12,6 +12,9 @@ FROM docker.io/library/ruby:$RUBY_VERSION-slim AS base
 WORKDIR /rails
 
 # Install base packages
+# libvips is the image backend for every variant (see
+# config/initializers/image_processing.rb). Active Storage 7.2 needs >= 8.13;
+# Debian bookworm ships 8.14, so no extra repository is required here.
 RUN apt-get update -qq && \
     apt-get install --no-install-recommends -y curl libjemalloc2 libvips postgresql-client build-essential libyaml-dev && \
     rm -rf /var/lib/apt/lists /var/cache/apt/archives

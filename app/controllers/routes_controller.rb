@@ -107,6 +107,21 @@ class RoutesController < ApplicationController
       failed << file.original_filename
     end
 
+    # technote.IMG-PERFORMANCE.md §2 — thumbnail variants. Uploads do not
+    # carry a static map yet (the browser's hidden MapLibre renderer POSTs
+    # the capture to /routes/:id/static_map afterwards), so there is nothing
+    # to transform here. The warm-up call below matters for routes that
+    # arrive WITH a thumb — the Google Drive import path and any future
+    # server-side capture — and keeps the two timing rules in one place:
+    # a small batch (≤ SYNC_BATCH_THRESHOLD) is transformed inline, a bigger
+    # one is queued so the request returns immediately. Until a queued
+    # variant exists the cards render the original capture.
+    if imported.size > ImageVariants::SYNC_BATCH_THRESHOLD
+      RouteImagesWarmupJob.perform_later(imported.map(&:id))
+    else
+      imported.each(&:warm_static_map_variants)
+    end
+
     if imported.any?
       notice = "Imported #{'route'.pluralize(imported.size)}: #{imported.map(&:title).join(', ')}."
       notice += " Failed: #{failed.join(', ')}." if failed.any?
@@ -230,6 +245,12 @@ class RoutesController < ApplicationController
       filename: "static-map.png",
       content_type: "image/png"
     )
+    # technote.IMG-PERFORMANCE.md §2 — transform the fresh capture right away:
+    # this is the one moment a thumb appears (one route at a time, one small
+    # PNG), so the WebP derivative exists before the card's next render and no
+    # background pass is needed. The response still carries the original
+    # blob's signed id — the serving endpoint derives the variant from it.
+    @route.warm_static_map_variants
     render json: { thumb_url: route_static_map_path(@route.static_map.blob.signed_id) }
   end
 
