@@ -45,8 +45,7 @@ gem "bootsnap", require: false
 # technote.IMG-PERFORMANCE.md: list pages serve WebP thumbs (route thumbs,
 # avatars) instead of multi-hundred-KB originals, so the variant pipeline is
 # part of the delivery path now. The transformer itself is configured in
-# config/initializers/image_processing.rb — ImageMagick locally, vips in the
-# Docker image — so no single image tool is forced on the app.
+# config/initializers/image_processing.rb — vips everywhere (dev, CI, Docker).
 gem "image_processing", "~> 1.2"
 
 # Background variant generation (technote.IMG-PERFORMANCE.md §2): uploads of

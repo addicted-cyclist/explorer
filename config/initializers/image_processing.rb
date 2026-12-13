@@ -17,13 +17,19 @@ module ImageVariants
 
   # ---- transformer ------------------------------------------------------
   #
-  # Which image tool ActiveStorage drives. The Docker image installs libvips
-  # (fast, low memory, the Rails default); developer machines and CI usually
-  # only have ImageMagick. Both backends accept the same transformation hash.
+  # Which image tool ActiveStorage drives. The project runs on vips everywhere:
+  # libvips is what the Docker image, CI and dev machines install, because it
+  # streams (low memory, no per-image subprocess) while ImageMagick forks a
+  # process per operation. vips also needs libvips >= 8.13: Active Storage 7.2
+  # calls Vips.block_untrusted(true) for untrusted uploads and refuses to boot
+  # on older versions.
+  #
+  # MiniMagick is still present in Gemfile.lock — image_processing declares it
+  # as a plain runtime dependency — but it is never loaded.
   def processor
     value = Rails.application.credentials.dig(:image_variants, :processor).presence ||
             ENV["IMAGE_VARIANT_PROCESSOR"].presence ||
-            "mini_magick"
+            "vips"
     value.to_sym
   end
 
@@ -74,12 +80,16 @@ module ImageVariants
   #     ActiveStorage looks it up (`Variation#format`) before running the
   #     transform. A `convert` step would leave the variation format at the
   #     blob's own default and raise "Invalid variant format".
-  #   * the encoder quality is passed as the `quality` operation — ActiveStorage
-  #     validates transformation names against
-  #     `ActiveStorage.supported_image_processing_methods`, and image_processing's
-  #     `saver:` option (which is what a generated recipe uses) is not on that
-  #     list. `quality` is, and both MiniMagick and vips map it to the same
-  #     WebP encoder setting.
+  #   * the encoder quality is passed through image_processing's `saver:` option,
+  #     which becomes the WebP saver's `Q` argument. It must NOT be passed as a
+  #     top-level `quality:` key: image_processing turns every recipe key into a
+  #     pipeline operation, and vips has no `quality` operation — it raises
+  #     `VipsOperation: class "quality" not found`. (MiniMagick does have one,
+  #     which is why the older recipe happened to work there.)
+  #
+  #     `saver:` needs no addition to ActiveStorage's whitelist, because
+  #     `supported_image_processing_methods` is only enforced for the
+  #     :mini_magick processor — see ImageProcessingTransformer#operations.
   #
   # Recipes are memoized: they are frozen hashes reused by every model call.
   def self.route_thumb_variants
@@ -110,10 +120,28 @@ module ImageVariants
 
   # Shared WebP encoding settings every recipe starts from.
   def webp_recipe
-    { format: :webp, quality: quality }
+    { format: :webp, saver: { quality: quality } }
   end
 end
 
 # Rails reads this at boot; ActiveStorage's transformer picks the matching
 # image_processing backend for every variant it builds.
 Rails.application.config.active_storage.variant_processor = ImageVariants.processor
+
+# ---- fail-fast backend check ------------------------------------------
+# image_processing picks the backend lazily (at the first transform, deep in
+# ActiveStorage's transformer), so a missing libvips shows up as a swallowed
+# LoadError inside warm_*_variants and surfaces only as strange assertion
+# failures. Verify the chosen backend once, at boot, so CI and production
+# crash loudly and early instead.
+if ImageVariants.processor == :vips
+  begin
+    require "vips"
+    fail "libvips >= 8.6 required (got #{Vips.version_string})" unless Vips.at_least_libvips?(8, 6)
+    fail "libvips has no WebP encoder" unless Vips.get_suffixes.include?(".webp")
+  rescue LoadError => e
+    raise "IMAGE_VARIANT_PROCESSOR=vips but libvips cannot be loaded: #{e.message}. " \
+          "Install it (apt: libvips42, docker: libvips, macOS: brew install vips) " \
+          "or switch IMAGE_VARIANT_PROCESSOR."
+  end
+end

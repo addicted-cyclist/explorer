@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [ main ]
+    branches: [main]
 
 jobs:
   scan_ruby:
@@ -73,6 +73,24 @@ jobs:
       - name: Install pnpm
         run: npm install --global pnpm
 
+      # Image variants run on libvips (config/initializers/image_processing.rb).
+      # The runner image ships it, but an implicit preinstall is a fragile
+      # dependency — install it explicitly. Active Storage 7.2 refuses to boot
+      # on libvips < 8.13 (Vips.block_untrusted); noble's package, which is
+      # libvips42t64 (no libvips42 on 24.04+), is 8.15.
+      - name: Install libvips
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libvips42t64
+
+      # Fail here with a readable message if the backend is not what the
+      # variant pipeline needs, instead of surfacing as opaque assertion
+      # failures inside the warm-up tests.
+      - name: Check the image backend
+        run: |
+          bin/rails runner 'abort "expected vips" unless Rails.configuration.active_storage.variant_processor == :vips'
+          bin/rails runner 'abort "libvips < 8.13" unless Vips.at_least_libvips?(8, 13); puts "libvips #{Vips.version_string}"'
+
       - name: Prepare test database
         run: bin/rails db:test:prepare
 
@@ -85,7 +103,7 @@ jobs:
     # COMPOSE service. Secrets: DOKPLOY_HOST (e.g. https://rush.expl.pro),
     # DOKPLOY_API_KEY (Settings → Profile → API Tokens), DOKPLOY_COMPOSE_ID
     # (Id shown on the compose service page).
-    needs: [ lint, test, scan_ruby ]
+    needs: [lint, test, scan_ruby]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
@@ -97,4 +115,3 @@ jobs:
             -H "Content-Type: application/json" \
             -H "x-api-key: ${{ secrets.DOKPLOY_API_KEY }}" \
             -d "{\"composeId\": \"${{ secrets.DOKPLOY_COMPOSE_ID }}\"}"
-
